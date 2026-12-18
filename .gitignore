@@ -1,0 +1,13 @@
+# Keys, certificates and local state: never commit these
+.local/
+.env
+*.pem
+*.key
+
+# Generated output
+out/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
