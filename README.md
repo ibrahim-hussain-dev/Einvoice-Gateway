@@ -6,22 +6,54 @@ It is a portfolio project, tested only against the ZATCA developer sandbox. It i
 
 ## Status
 
-Week 1 sandbox spike. There is no API yet. See [docs/PRD.md](docs/PRD.md).
+| Part | State |
+| --- | --- |
+| Sandbox spike | Done. See [docs/spike-findings.md](docs/spike-findings.md) |
+| Chain, signing and reporting core | Done: units, locked counter, idempotency, retry, tests |
+| HTTP API, API keys, webhooks | Not started |
+| Docker image, CI, monitoring | Not started |
 
-## Run the spike
+The full plan is in [docs/PRD.md](docs/PRD.md).
 
-Needs Python 3.10 or later.
+## How it works
+
+1. `issue_invoice` locks the unit's chain-head row, gives the invoice the next counter and the previous hash, signs it, stores it and moves the head, in one database transaction. A failure rolls everything back, so a counter is never lost or reused.
+2. A Celery task sends the stored invoice to ZATCA and records the answer. A retry resends the identical signed invoice and never signs again.
+3. A rejected invoice stays in the chain. The next invoice chains from it.
+4. All ZATCA code sits behind `zatca/base.py`. `zatca/library.py` wraps `zatca-tools-sdk`. `zatca/fake.py` is a stand-in for tests.
+
+## Set up
+
+Needs Python 3.10 or later and Docker.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python spike/day1.py
+
+docker compose -f deploy/compose.dev.yml up -d
+cp .env.example .env
+echo "CREDENTIALS_ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> .env
+
+python manage.py migrate
+python manage.py test tests
 ```
 
-The script onboards to the sandbox, signs one simplified invoice, reports it, then sends the same invoice again to record how the sandbox answers a duplicate.
+## Try it against the sandbox
 
-- `out/` holds the signed XML and ZATCA's responses.
-- `.local/` holds the private key, credentials and chain state. It is ignored by git.
+```bash
+python manage.py onboard_sandbox_unit --name "Demo unit"
+python manage.py demo_flow --unit 1 --count 3
+```
 
-The sandbox issues a shared sample certificate that does not match the generated key, so an accepted invoice here does not prove the signature is valid. That needs a separate check with ZATCA's SDK.
+## Sandbox spike
+
+`spike/` holds the first scripts, which call the library directly:
+
+```bash
+python spike/day1.py
+python spike/day2.py
+python spike/read_xml.py out/INV-0001.xml
+```
+
+Private keys and chain state from these scripts go to `.local/`, and signed XML to `out/`. Both are ignored by git.

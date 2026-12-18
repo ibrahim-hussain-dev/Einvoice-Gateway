@@ -160,10 +160,11 @@ stateDiagram-v2
     [*] --> Pending: signed and committed
     Pending --> Submitting: worker picks up
     Submitting --> Pending: timeout, 429, 5xx
-    Submitting --> Reported: 200 or 409
+    Submitting --> Reported: 200
     Submitting --> ReportedWithWarnings: 202
     Submitting --> Rejected: 400
     Submitting --> Blocked: 401 or 403
+    Submitting --> Review: 409 or other unexpected answer
     Blocked --> Pending: fixed, manual retry
     Reported --> [*]
     ReportedWithWarnings --> [*]
@@ -248,7 +249,7 @@ flowchart LR
 
 ### 7.2 Chain rules
 
-ZATCA's technical guideline says a rejected document keeps its hash and counter. The next document chains from it, and a counter value is never reused.
+ZATCA's technical guideline says a rejected document keeps its hash and counter. The next document chains from it, and a counter value is never reused. The sandbox does not enforce this (see [spike findings](spike-findings.md)), so the gateway enforces it itself and tests it against a strict fake.
 
 ### 7.3 Reliability rules
 
@@ -267,12 +268,12 @@ ZATCA's technical guideline says a rejected document keeps its hash and counter.
 | 202 | Reported with warnings | Store warnings, notify client |
 | 400 | Rejected | No retry. Store errors |
 | 401 or 403 | Blocked | Pause the unit and alert |
-| 409 (duplicate) | Reported | Treat as already reported (**confirm in the spike**) |
+| 409 or any other unexpected 4xx | Review | Stop retrying and flag for a person. The sandbox answered a repeated invoice with 200, so what production says is unverified |
 | Timeout, 429 or 5xx | Pending | Retry with exponential backoff and jitter |
 
 ### 7.5 Library decision
 
-Use `zatca-tools-sdk` (MIT) behind an internal signer interface, and check its XML with ZATCA's official SDK. The gateway's database, not the library, owns the counter and chain. The spike must prove the library accepts externally supplied chain state; if it cannot, replace it.
+Use `zatca-tools-sdk` (MIT) behind an internal signer interface, and check its XML with ZATCA's official SDK. The gateway's database, not the library, owns the counter and chain. The spike proved the library accepts externally supplied chain state (explicit `icv` and `pih` per invoice).
 
 ## 8. API
 
@@ -422,8 +423,10 @@ If it fails, find whether XML, onboarding or the API is the blocker. If still bl
 
 Open questions:
 
-- [ ] Can the library take the counter and previous hash from our database?
-- [ ] How does the sandbox answer a resubmitted invoice?
+- [x] Can the library take the counter and previous hash from our database? Yes, per invoice (spike, days 1 to 3)
+- [x] How does the sandbox answer a resubmitted invoice? `REPORTED`, HTTP 200. Production is unverified
+- [ ] Does production require invoices to arrive in counter order? The sandbox does not check, so a retry of invoice N could be overtaken by invoice N+1
+- [ ] Which checks does production run on the chain and signature that the sandbox skips?
 - [ ] Where will a public demo run at no cost, if at all?
 
 ## 16. Sources

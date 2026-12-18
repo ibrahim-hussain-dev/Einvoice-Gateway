@@ -6,6 +6,7 @@
 
 # Generated output
 out/
+db.sqlite3
 
 # Python
 .venv/
