@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from invoices.models import Invoice
+from invoices.services import enqueue_report
 from zatca import get_adapter
 from zatca.base import Outcome, SignedInvoice, ZatcaAdapter
 
@@ -77,3 +78,22 @@ def sweep_pending(older_than_seconds: int = 300) -> int:
     for invoice_id in ids:
         report_invoice_task.delay(invoice_id)
     return len(ids)
+
+
+class NotRetryable(Exception):
+    """Only invoices stopped by a fixable problem (blocked or review) can be sent again by hand."""
+
+
+def requeue_invoice(invoice_id: int) -> Invoice:
+    """Put a blocked or review invoice back in the queue. The signed content is untouched.
+
+    A rejected invoice is never resent: ZATCA judged it. The fix is a new, corrected invoice.
+    """
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice_id)
+        if invoice.status not in (Invoice.Status.BLOCKED, Invoice.Status.REVIEW):
+            raise NotRetryable(f"An invoice that is {invoice.status} cannot be retried by hand.")
+        invoice.status = Invoice.Status.PENDING
+        invoice.save(update_fields=["status", "updated_at"])
+        transaction.on_commit(lambda: enqueue_report(invoice.pk))
+    return invoice

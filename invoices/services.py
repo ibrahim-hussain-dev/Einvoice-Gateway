@@ -97,11 +97,11 @@ def issue_invoice(
         head.save(update_fields=["icv", "last_hash"])
 
         if dispatch:
-            transaction.on_commit(partial(_enqueue, invoice.pk))
+            transaction.on_commit(partial(enqueue_report, invoice.pk))
     return invoice, True
 
 
-def _enqueue(invoice_id: int) -> None:
+def enqueue_report(invoice_id: int) -> None:
     """Hand the invoice to a worker. If the queue is down the invoice stays pending and the sweep finds it."""
     try:
         from reporting.tasks import report_invoice_task
