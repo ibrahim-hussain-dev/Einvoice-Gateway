@@ -20,6 +20,7 @@ x-app: &app
     POSTGRES_USER: gateway
     POSTGRES_PASSWORD: gateway
     CELERY_BROKER_URL: redis://redis:6379/0
+    WEBHOOK_ALLOW_INSECURE: ${WEBHOOK_ALLOW_INSECURE:-0}
 
 services:
   db:

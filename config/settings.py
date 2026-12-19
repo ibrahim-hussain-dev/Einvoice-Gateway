@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "units",
     "invoices",
     "reporting",
+    "webhooks",
     "api",
 ]
 
@@ -89,7 +90,12 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TIMEZONE = "UTC"
 CELERY_BEAT_SCHEDULE = {
     "sweep-pending-invoices": {"task": "reporting.tasks.sweep_pending_task", "schedule": 300.0},
+    "sweep-webhook-deliveries": {"task": "webhooks.tasks.sweep_deliveries_task", "schedule": 60.0},
 }
+
+# Webhooks call URLs that merchants register. Outside development they must be https and public.
+WEBHOOK_ALLOW_INSECURE = env_bool("WEBHOOK_ALLOW_INSECURE", DEBUG)
+WEBHOOK_MAX_ENDPOINTS_PER_UNIT = 5
 
 LOGGING = {
     "version": 1,

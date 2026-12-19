@@ -42,6 +42,20 @@ def signed_from(invoice: Invoice) -> SignedInvoice:
     )
 
 
+def _queue_webhooks(invoice: Invoice) -> None:
+    """Tell the merchant's endpoints about the new status. Saved in the same transaction as the status itself.
+
+    A problem here must never stop the status from being saved, hence the savepoint and the catch-all.
+    """
+    from webhooks.services import queue_invoice_event
+
+    try:
+        with transaction.atomic():
+            queue_invoice_event(invoice)
+    except Exception:  # noqa: BLE001
+        logger.exception("Could not create webhook messages for invoice %s", invoice.pk)
+
+
 def report_invoice(invoice_id: int, adapter: Optional[ZatcaAdapter] = None) -> Invoice:
     """Send one invoice and store the answer. Invoices that already have a final answer are left alone."""
     invoice = Invoice.objects.select_related("unit").get(pk=invoice_id)
@@ -64,6 +78,7 @@ def report_invoice(invoice_id: int, adapter: Optional[ZatcaAdapter] = None) -> I
             invoice.reported_at = timezone.now()
             invoice.cleared_xml = outcome.cleared_xml or ""
         invoice.save()
+        _queue_webhooks(invoice)
 
     logger.info("invoice %s (counter %s): %s after %s attempt(s)", invoice.number, invoice.icv, invoice.status, invoice.attempts)
     return invoice

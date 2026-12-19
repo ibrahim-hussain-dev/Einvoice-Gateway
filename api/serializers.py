@@ -59,3 +59,32 @@ class ErrorDetailSerializer(serializers.Serializer):
 
 class ErrorSerializer(serializers.Serializer):
     error = ErrorDetailSerializer()
+
+
+class WebhookCreateSerializer(serializers.Serializer):
+    url = serializers.URLField(max_length=500, help_text="Where to send events. Must be https and public (http and localhost only in development).")
+
+
+class WebhookEndpointSerializer(serializers.Serializer):
+    id = serializers.UUIDField(source="uuid", read_only=True)
+    url = serializers.URLField(read_only=True)
+    active = serializers.BooleanField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class WebhookCreatedSerializer(WebhookEndpointSerializer):
+    secret = serializers.CharField(read_only=True, help_text="Used to check the signature of each message. Shown only now, so store it.")
+
+
+class WebhookDeliverySerializer(serializers.Serializer):
+    id = serializers.UUIDField(source="uuid", read_only=True)
+    event = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    attempts = serializers.IntegerField(read_only=True)
+    last_http_status = serializers.IntegerField(read_only=True, allow_null=True)
+    last_error = serializers.CharField(read_only=True)
+    next_attempt_at = serializers.DateTimeField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    delivered_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    invoice_id = serializers.UUIDField(source="invoice.uuid", read_only=True, allow_null=True)
+    payload = serializers.DictField(read_only=True)
