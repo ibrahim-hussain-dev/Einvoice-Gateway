@@ -1,5 +1,7 @@
 # Einvoice-Gateway
 
+[![CI](https://github.com/ibrahim-hussain-dev/Einvoice-Gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/ibrahim-hussain-dev/Einvoice-Gateway/actions/workflows/ci.yml)
+
 einvoice-gateway is an API service that turns a plain JSON invoice into a signed ZATCA Phase 2 XML document and reports it to ZATCA. A POS, ERP or booking system calls one API and gets back the signed invoice, its QR code and its reporting status.
 
 It is a portfolio project, tested only against the ZATCA developer sandbox. It is not a ZATCA-approved product.
@@ -11,8 +13,10 @@ It is a portfolio project, tested only against the ZATCA developer sandbox. It i
 | Sandbox spike | Done. See [docs/spike-findings.md](docs/spike-findings.md) |
 | Chain, signing and reporting core | Done: units, locked counter, idempotency, retry, tests |
 | HTTP API with API keys, idempotency, OpenAPI | Done |
-| Webhooks, rate limits | Not started |
-| Docker image, CI, monitoring | Not started |
+| API key revoke and list commands | Done |
+| GitHub Actions CI (tests on PostgreSQL, Docker build) | Done |
+| Docker image and full compose stack | Done |
+| Webhooks, rate limits, monitoring | Not started |
 
 The full plan is in [docs/PRD.md](docs/PRD.md).
 
@@ -54,6 +58,13 @@ python manage.py create_api_key --unit 1 --name "my laptop"   # prints the key o
 python manage.py runserver
 ```
 
+Keys are stored only as hashes, so a lost key cannot be looked up. To see which keys exist, or to switch one off (for example after it was pasted somewhere it should not be):
+
+```bash
+python manage.py list_api_keys
+python manage.py revoke_api_key --id 2     # takes effect on the next request
+```
+
 Interactive docs are at http://127.0.0.1:8000/v1/docs. Issue an invoice:
 
 ```bash
@@ -76,6 +87,23 @@ curl -X POST http://127.0.0.1:8000/v1/invoices \
 Status flow: `pending`, then `reported`, `rejected`, `blocked` or `review`. `retrying` means ZATCA gave no answer and the same invoice will be sent again.
 
 With `CELERY_TASK_ALWAYS_EAGER=1` (the default in `.env.example`) the report runs inside the request, so no worker is needed. For a real queue, unset it and run `celery -A config worker -l info` and `celery -A config beat -l info`.
+
+## Run it in containers
+
+The image runs the API with gunicorn as a non-root user and holds no secrets. The compose file starts the API, a Celery worker, Celery beat, PostgreSQL and Redis, and runs the migrations first.
+
+```bash
+echo "DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> .env
+docker compose --env-file .env -f deploy/compose.yml up -d --build --wait
+docker compose --env-file .env -f deploy/compose.yml run --rm web python manage.py onboard_sandbox_unit --name "Demo unit"
+docker compose --env-file .env -f deploy/compose.yml run --rm web python manage.py create_api_key --unit 1 --name "my laptop"
+```
+
+The API is then on http://127.0.0.1:8000. The `.env` file is read by compose only to fill in the two secrets. It is not copied into the image (see `.dockerignore`). Stop it with `docker compose --env-file .env -f deploy/compose.yml down` (add `-v` to delete the database too).
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request: Django checks, a check that no model change is missing its migration, OpenAPI validation, and the full test suite against PostgreSQL 16 on Python 3.13 and 3.14. A second job builds the Docker image, starts it and calls `/healthz`.
 
 ## Sandbox spike
 

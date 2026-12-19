@@ -1,0 +1,16 @@
+# Never copy secrets or local state into an image. .env matters most: settings.py would load it
+# and its DJANGO_DEBUG=1 would switch off the production checks.
+.env
+.local/
+*.pem
+*.key
+out/
+db.sqlite3
+
+.git/
+.github/
+.venv/
+__pycache__/
+*.pyc
+docs/
+spike/

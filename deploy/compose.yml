@@ -1,0 +1,93 @@
+# The whole service in containers: API, Celery worker, Celery beat, PostgreSQL and Redis.
+#
+#   docker compose --env-file .env -f deploy/compose.yml up -d --build --wait
+#
+# .env must contain DJANGO_SECRET_KEY and CREDENTIALS_ENCRYPTION_KEY (see the README). Nothing secret is written here.
+# The database password below is a throwaway value: the database is not published outside the compose network.
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  image: einvoice-gateway:local
+  restart: unless-stopped
+  environment: &app-env
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+    CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:?Set CREDENTIALS_ENCRYPTION_KEY in .env}
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    POSTGRES_HOST: db
+    POSTGRES_DB: gateway
+    POSTGRES_USER: gateway
+    POSTGRES_PASSWORD: gateway
+    CELERY_BROKER_URL: redis://redis:6379/0
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+      POSTGRES_DB: gateway
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Runs once and exits. The other services wait for it.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "-l", "info"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  beat:
+    <<: *app
+    # The schedule file goes to /tmp because the app user cannot write to /app.
+    command: ["celery", "-A", "config", "beat", "-l", "info", "-s", "/tmp/celerybeat-schedule"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
