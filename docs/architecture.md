@@ -8,7 +8,7 @@ einvoice-gateway is a Django monolith. PostgreSQL is the source of truth for eve
 flowchart LR
     C[POS, ERP or booking system] -->|"POST /v1/invoices<br/>API key and Idempotency-Key"| A[Django API<br/>gunicorn]
     A -->|"one transaction:<br/>lock chain head, sign, save"| DB[(PostgreSQL)]
-    A -->|"after commit: queue job"| R[(Redis)]
+    A -->|"after commit: queue job.<br/>Rate-limit counters"| R[(Redis)]
     R --> W[Celery worker]
     B[Celery beat<br/>sweeps every 1 and 5 minutes] --> R
     W <-->|"status and webhook outbox"| DB
@@ -18,7 +18,7 @@ flowchart LR
 
 | Part | Job |
 | --- | --- |
-| `api` | HTTP layer: API key authentication, idempotency headers, error shape, OpenAPI |
+| `api` | HTTP layer: API key authentication, rate limits, idempotency headers, error shape, OpenAPI |
 | `units` | A unit is one ZATCA identity with its own key and its own invoice chain. Also API keys and the credential encryption |
 | `invoices` | `issue_invoice`: the locked, transactional step that gives an invoice its counter and signs it |
 | `reporting` | Sends stored invoices to ZATCA, maps the answer to a status, retries and sweeps |
@@ -150,7 +150,7 @@ If anything fails after step 1, the transaction rolls back and the counter was n
 | Failure | Result |
 | --- | --- |
 | API process dies while issuing | The transaction rolls back. No counter is used, no invoice exists |
-| Redis is down when an invoice is issued | The invoice is saved and returned as `pending`. Celery beat finds it within 5 minutes and queues it |
+| Redis is down when an invoice is issued | The invoice is saved and returned as `pending`. Celery beat finds it within 5 minutes and queues it. The rate limiter cannot count, so it lets requests through and logs a warning ([decision 7](decisions/0007-rate-limits-per-api-key.md)) |
 | Worker dies while sending | The invoice is still `pending` or `retrying`. The sweep queues it again. The same signed invoice is sent, never a new signature |
 | ZATCA does not answer or returns 5xx | `retrying`, resent after 30 s, 1 min, 2 min ... up to 1 hour |
 | ZATCA returns 401 or 403 | `blocked`. Fix the credentials, then retry by hand |
@@ -163,5 +163,6 @@ If anything fails after step 1, the transaction rolls back and the counter was n
 
 - ZATCA private keys, CSID secrets and webhook secrets are encrypted at rest (Fernet) with a key held outside the database. API keys are stored only as SHA-256 hashes.
 - Every API query is scoped to the unit that owns the API key. Another unit's invoice or webhook answers `404`.
+- Each API key has a read and a write budget per minute, counted in Redis. Over budget answers `429` with `Retry-After` ([decision 7](decisions/0007-rate-limits-per-api-key.md)).
 - Webhook URLs must be https and resolve only to public addresses; redirects are not followed; messages are signed with a timestamp ([decision 6](decisions/0006-webhook-url-safety.md)).
 - Only ZATCA's test VAT number and invented data are used. ZATCA's SDK files are not committed. No secret is in the repository or the image.

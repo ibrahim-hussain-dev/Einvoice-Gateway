@@ -53,6 +53,22 @@ The response is the invoice as stored, for example (QR shortened):
 
 With `CELERY_TASK_ALWAYS_EAGER=1` (the default in `.env.example`) the report runs inside the request, so no worker is needed while developing. The `POST` response still shows the invoice as it was signed (`pending`), and `GET` shows the result.
 
+## Rate limits
+
+Each API key has a budget per minute: 600 reads (`GET`) and 60 writes (`POST`, `DELETE`). Reads and writes are counted apart. The operator can change both with `RATE_LIMIT_READ_PER_MINUTE` and `RATE_LIMIT_WRITE_PER_MINUTE`, and 0 turns a limit off.
+
+Every response to an authenticated request says where you stand:
+
+| Header | Meaning |
+| --- | --- |
+| `X-RateLimit-Limit` | The budget for this kind of request (read or write) |
+| `X-RateLimit-Remaining` | What is left in the current minute |
+| `X-RateLimit-Reset` | Seconds until the minute ends and the count starts again |
+
+Over the budget you get `429` with the usual error body (`"code": "throttled"`) and `Retry-After: <seconds>`. Wait that long and send the same request again. A repeated `POST` with the same `Idempotency-Key` is safe, so a client can retry blindly. Requests that fail authentication are not counted, and `/healthz` and `/readyz` are not limited.
+
+Windows are fixed minutes, so a client that uses its whole budget at the end of one minute can use it again at the start of the next. See [decision 7](decisions/0007-rate-limits-per-api-key.md).
+
 ## Errors
 
 Every error has the same shape:
@@ -71,5 +87,6 @@ Every error has the same shape:
 | 409 | `duplicate_invoice_number` | The number exists in this unit |
 | 409 | `not_retryable` | Only `blocked` and `review` invoices can be retried |
 | 415 | `unsupported_media_type` | The body is not JSON |
+| 429 | `throttled` | Over the rate limit. `Retry-After` says how long to wait |
 
 Webhook endpoints are in [webhooks.md](webhooks.md).

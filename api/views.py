@@ -18,7 +18,7 @@ IDEMPOTENCY_HEADER = OpenApiParameter(
     "Idempotency-Key", type=str, location=OpenApiParameter.HEADER, required=True,
     description="Any unique string (max 128 characters) for this invoice. Sending it again with the same body returns the same invoice and uses no new counter.",
 )
-ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 409: ErrorSerializer}
+ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 409: ErrorSerializer, 429: ErrorSerializer}
 
 
 @extend_schema_view(
@@ -71,7 +71,7 @@ class UnitInvoiceMixin:
         return Invoice.objects.filter(unit=self.request.user.unit)
 
 
-@extend_schema(summary="Get one invoice", responses={200: InvoiceSerializer, 404: ErrorSerializer})
+@extend_schema(summary="Get one invoice", responses={200: InvoiceSerializer, 404: ErrorSerializer, 429: ErrorSerializer})
 class InvoiceDetailView(UnitInvoiceMixin, generics.RetrieveAPIView):
     serializer_class = InvoiceSerializer
 
@@ -82,7 +82,7 @@ class InvoiceXmlView(UnitInvoiceMixin, generics.GenericAPIView):
     @extend_schema(
         summary="Download the invoice XML",
         description="ZATCA's stamped copy for a cleared (B2B) invoice, otherwise the XML the gateway signed.",
-        responses={(200, "application/xml"): OpenApiTypes.STR, 404: ErrorSerializer},
+        responses={(200, "application/xml"): OpenApiTypes.STR, 404: ErrorSerializer, 429: ErrorSerializer},
     )
     def get(self, request, uuid):
         invoice = self.get_object()
@@ -96,7 +96,7 @@ class InvoiceRetryView(UnitInvoiceMixin, generics.GenericAPIView):
         summary="Send a blocked or review invoice again",
         description="Only for invoices in `blocked` or `review`, after the cause is fixed. The signed content is not changed. A `rejected` invoice cannot be retried: issue a corrected invoice instead.",
         request=None,
-        responses={202: InvoiceSerializer, 404: ErrorSerializer, 409: ErrorSerializer},
+        responses={202: InvoiceSerializer, 404: ErrorSerializer, 409: ErrorSerializer, 429: ErrorSerializer},
     )
     def post(self, request, uuid):
         invoice = self.get_object()

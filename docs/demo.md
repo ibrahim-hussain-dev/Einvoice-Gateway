@@ -79,10 +79,32 @@ curl -s http://127.0.0.1:8000/v1/webhooks/<id>/deliveries -H "Authorization: Bea
 
 `status: pending`, `attempts: 1`, `last_error: ConnectError ...`. Start the receiver again and run `python manage.py sweep_webhooks` once the retry is due (a minute). The message arrives and the status becomes `delivered`. The invoice itself was never affected by the receiver being down.
 
-## 7. The evidence
+## 7. Rate limits
+
+Every response to an authenticated request shows the budget:
 
 ```bash
-python manage.py test tests            # 101 tests
+curl -si "http://127.0.0.1:8000/v1/invoices?limit=1" -H "Authorization: Bearer $KEY" | grep -i x-ratelimit
+```
+
+```text
+X-RateLimit-Limit: 600
+X-RateLimit-Remaining: 599
+X-RateLimit-Reset: 24
+```
+
+To see a `429` quickly, start the API with a small write budget and send a burst:
+
+```bash
+RATE_LIMIT_WRITE_PER_MINUTE=5 python manage.py runserver
+```
+
+The sixth `POST` within the minute gets `429`, `Retry-After: <seconds>` and `{"error": {"code": "throttled", ...}}`. Sending the same request after that wait works. With several workers the count is shared only if `CACHE_URL` points to Redis. The container stack does this. In a test with 3 gunicorn workers and a limit of 10, a burst of 40 writes let 28 through with a per-process counter and exactly 10 with Redis. See [decision 7](decisions/0007-rate-limits-per-api-key.md).
+
+## 8. The evidence
+
+```bash
+python manage.py test tests            # 119 tests
 ```
 
 The CI badge in the README shows the same suite on PostgreSQL for two Python versions.

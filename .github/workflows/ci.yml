@@ -29,7 +29,17 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
+      TEST_REDIS_URL: redis://localhost:6379/15
       DJANGO_DEBUG: "1"
       POSTGRES_HOST: localhost
       POSTGRES_PORT: "5432"
@@ -54,7 +64,7 @@ jobs:
         run: |
           python manage.py spectacular --file /tmp/openapi.yaml
           diff -u docs/openapi.yaml /tmp/openapi.yaml || { echo "docs/openapi.yaml is out of date. Run: python manage.py spectacular --file docs/openapi.yaml"; exit 1; }
-      - name: Tests (PostgreSQL, so the locking tests really run)
+      - name: Tests (PostgreSQL and Redis, so the locking and rate-limit tests really run)
         run: python manage.py test tests -v 2
 
   docker:

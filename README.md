@@ -13,6 +13,7 @@ ZATCA requires every invoice from a device to be linked to the one before it: a 
 - **A gapless chain under concurrency.** The counter comes from one database row per unit, locked while the invoice is signed. A failure rolls the counter back. PostgreSQL also refuses a repeated counter. Tested with parallel writers on PostgreSQL.
 - **No duplicate invoices.** `POST /v1/invoices` needs an `Idempotency-Key`. Repeating a request returns the same invoice. Reusing the key with a different body is refused.
 - **Retries that never re-sign.** The signed invoice is stored once. A timeout, a 5xx or a crashed worker leads to the identical invoice being sent again, never a new signature that would break the chain.
+- **A noisy client cannot starve the others.** Each API key has a read and a write budget per minute, counted in Redis so all workers share it. Over budget gets `429` with `Retry-After`.
 - **Honest outcomes.** ZATCA's answers map to `reported`, `rejected`, `blocked` (credentials), `review` (unexpected) or `retrying`. The code does not guess when ZATCA says something unexpected.
 - **Webhooks that cannot lie.** The message is saved in the same transaction as the final status, signed, retried with backoff, and every attempt is visible through the API.
 
@@ -71,8 +72,8 @@ To develop without containers, see [docs/development.md](docs/development.md).
 
 ## How it was checked
 
-- **101 automated tests**, run in CI on every push against PostgreSQL 16 on Python 3.13 and 3.14. They cover the chain, idempotency, rollback, parallel writers, every ZATCA outcome, retries, unit isolation, API keys, and the whole webhook path.
-- **The tests were tried against deliberate bugs.** Removing the chain lock, allowing private webhook addresses, following redirects, dropping the body from the signature and removing the replay window each made a test fail.
+- **119 automated tests**, run in CI on every push against PostgreSQL 16 on Python 3.13 and 3.14. They cover the chain, idempotency, rollback, parallel writers, every ZATCA outcome, retries, unit isolation, API keys, the whole webhook path, and the rate limiter (including 60 threads against a real Redis).
+- **The tests were tried against deliberate bugs.** Removing the chain lock, allowing private webhook addresses, following redirects, dropping the body from the signature, removing the replay window, sharing one counter between keys, making the counter non-atomic and failing closed each made a test fail.
 - **CI** also checks that no model change lacks a migration, that the OpenAPI schema is valid and matches the committed [docs/openapi.yaml](docs/openapi.yaml), and that the Docker image builds and answers.
 - **The sandbox was probed on purpose** ([spike findings](docs/spike-findings.md)): a set of deliberately wrong invoices, to learn what ZATCA's sandbox checks and what the gateway must check itself.
 
@@ -84,16 +85,17 @@ Read this before relying on anything here.
 - **The signature is not independently validated.** The sandbox signs with a shared sample certificate. A check with ZATCA's own SDK has not been done.
 - **Only simplified (B2C) invoices have been tested.** The API also accepts standard (B2B) invoices and credit and debit notes, but those paths have no tests and were never sent to the sandbox. Treat them as unverified. There is no PDF output.
 - **No tenant layer.** An API key belongs to one unit ([decision 5](docs/decisions/0005-units-instead-of-tenants.md)). Units are created by a command, not an API.
-- **Not yet built:** rate limits, metrics and alerts, an Ansible or Terraform deployment, backups and a restore drill, load tests. The plan for them is in the [PRD](docs/PRD.md#17-implementation-status-and-changes-from-the-plan).
+- **Not yet built:** metrics and alerts, an Ansible or Terraform deployment, backups and a restore drill, load tests. The plan for them is in the [PRD](docs/PRD.md#17-implementation-status-and-changes-from-the-plan).
 - **Webhook gap:** the URL safety check and the connection use two separate DNS lookups ([decision 6](docs/decisions/0006-webhook-url-safety.md)).
-- **Single instance.** It has not been run with several API servers or under load.
+- **Rate limits are fixed windows and fail open.** A Redis outage removes the limit (the service keeps working), and a client can burst up to twice its budget across a minute boundary ([decision 7](docs/decisions/0007-rate-limits-per-api-key.md)).
+- **Little load testing.** The stack has run with 3 gunicorn workers behind one Redis and one PostgreSQL, but not under sustained load, and not as several API servers.
 
 ## Documentation
 
 | | |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Components, flows, status and data diagrams, failure behaviour, security |
-| [Decision records](docs/decisions/README.md) | Six choices and why they were made |
+| [Decision records](docs/decisions/README.md) | Seven choices and why they were made |
 | [API reference](docs/api.md) | Endpoints, status flow, errors. Also served at `/v1/docs` |
 | [Webhooks](docs/webhooks.md) | Events, signature, retries, a local receiver |
 | [Demo script](docs/demo.md) | A 10 minute walk through everything above |

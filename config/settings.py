@@ -1,6 +1,7 @@
 """Settings. Everything that differs between machines comes from environment variables or a .env file."""
 
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -33,6 +34,8 @@ INSTALLED_APPS = [
     "api",
 ]
 
+MIDDLEWARE = ["api.middleware.RateLimitHeadersMiddleware"]
+
 ROOT_URLCONF = "config.urls"
 
 # Only the API docs page (Swagger UI) uses a template.
@@ -46,12 +49,13 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "api.errors.api_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "api.pagination.InvoicePagination",
+    "DEFAULT_THROTTLE_CLASSES": ["api.throttling.ApiKeyRateThrottle"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "einvoice-gateway",
-    "DESCRIPTION": "Turns a JSON invoice into a signed ZATCA Phase 2 invoice and reports it. Sandbox only.",
+    "DESCRIPTION": "Turns a JSON invoice into a signed ZATCA Phase 2 invoice and reports it. Sandbox only. Each API key is rate limited: reads and writes have separate per-minute budgets, and a request over budget gets 429 with a Retry-After header (seconds).",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
@@ -92,6 +96,22 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-pending-invoices": {"task": "reporting.tasks.sweep_pending_task", "schedule": 300.0},
     "sweep-webhook-deliveries": {"task": "webhooks.tasks.sweep_deliveries_task", "schedule": 60.0},
 }
+
+# Rate limits per API key, per minute. Reads are GET requests, writes are everything else. 0 turns a limit off.
+RATE_LIMIT_READ_PER_MINUTE = int(os.environ.get("RATE_LIMIT_READ_PER_MINUTE", "600"))
+RATE_LIMIT_WRITE_PER_MINUTE = int(os.environ.get("RATE_LIMIT_WRITE_PER_MINUTE", "60"))
+
+# Where the rate-limit counters live. Set CACHE_URL (a Redis URL) when running more than one process,
+# so every worker shares one count. Without it each process counts on its own, which is fine for development.
+CACHE_URL = os.environ.get("CACHE_URL", "")
+if CACHE_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": CACHE_URL}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# The test runner turns DEBUG off, which would print the shared-cache warning on every test run.
+if sys.argv[1:2] == ["test"]:
+    SILENCED_SYSTEM_CHECKS = ["api.W001"]
 
 # Webhooks call URLs that merchants register. Outside development they must be https and public.
 WEBHOOK_ALLOW_INSECURE = env_bool("WEBHOOK_ALLOW_INSECURE", DEBUG)

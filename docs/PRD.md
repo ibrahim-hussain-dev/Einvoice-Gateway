@@ -405,7 +405,7 @@ If it fails, find whether XML, onboarding or the API is the blocker. If still bl
 - [x] Working API with OpenAPI documentation
 - [ ] Sandbox reporting evidence (request, response, signed XML)
 - [ ] CI badge, coverage figure and image scan
-- [x] Concurrency, idempotency, chain and isolation test results (101 tests, run in CI)
+- [x] Concurrency, idempotency, chain and isolation test results (119 tests, run in CI)
 - [ ] Ansible rebuild log and Terraform validation
 - [ ] Restore drill log with measured data loss window and restore time
 - [ ] Dashboards, alert screenshots and two postmortems
@@ -440,7 +440,7 @@ Open questions:
 
 ## 17. Implementation status and changes from the plan
 
-Last updated 2026-12-19. Sections 1 to 16 are the plan as written on 2026-12-18 and are kept unchanged below this line, so the plan and what happened can be compared. Where the two differ, this section is the truth.
+Last updated 2026-12-20. Sections 1 to 16 are the plan as written on 2026-12-18 and are kept unchanged below this line, so the plan and what happened can be compared. Where the two differ, this section is the truth.
 
 ### Built
 
@@ -450,7 +450,8 @@ Last updated 2026-12-19. Sections 1 to 16 are the plan as written on 2026-12-18 
 | Core API, chain, CI (weeks 3 to 5) | Done: invoices, gapless chain under concurrency, idempotency, per-key unit isolation, OpenAPI, GitHub Actions on PostgreSQL |
 | Retries, sweep, webhooks (weeks 6 to 7) | Done: Celery retries with backoff, a sweep every 5 minutes, signed webhooks with an outbox, retries and delivery history |
 | Docker image and compose stack | Done, verified on a laptop and in CI |
-| Documentation (week 14) | Done early: README, architecture, six decision records, demo script |
+| Rate limits per API key | Done: 600 reads and 60 writes per minute by default, counted in Redis, `429` with `Retry-After` ([decision 7](decisions/0007-rate-limits-per-api-key.md)) |
+| Documentation (week 14) | Done early: README, architecture, seven decision records, demo script |
 
 ### Changed from the plan
 
@@ -467,7 +468,7 @@ Last updated 2026-12-19. Sections 1 to 16 are the plan as written on 2026-12-18 
 
 ### Not started
 
-Admin view, rate limits, metrics and alerts, incidents and postmortems, Ansible, Terraform, backup and restore drill, zero-downtime release, load test, demo video, case study. Rate limits and metrics are the next planned step. The README states these limits openly.
+Admin view, metrics and alerts, incidents and postmortems, Ansible, Terraform, backup and restore drill, zero-downtime release, load test, demo video, case study. Metrics are the next planned step. The README states these limits openly.
 
 ### Evidence
 

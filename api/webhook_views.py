@@ -17,7 +17,7 @@ from webhooks.models import WebhookDelivery, WebhookEndpoint
 from webhooks.security import UnsafeUrl, check_url
 from webhooks.services import queue_ping
 
-ERRORS = {401: ErrorSerializer, 404: ErrorSerializer}
+ERRORS = {401: ErrorSerializer, 404: ErrorSerializer, 429: ErrorSerializer}
 
 
 class UnitEndpointMixin:
@@ -47,7 +47,7 @@ class WebhookListCreateView(UnitEndpointMixin, generics.ListCreateAPIView):
     def get_queryset(self):
         return self.unit_endpoints().filter(active=True).order_by("-id")
 
-    @extend_schema(summary="List webhook endpoints", responses={200: WebhookEndpointSerializer(many=True), 401: ErrorSerializer})
+    @extend_schema(summary="List webhook endpoints", responses={200: WebhookEndpointSerializer(many=True), 401: ErrorSerializer, 429: ErrorSerializer})
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
@@ -58,7 +58,7 @@ class WebhookListCreateView(UnitEndpointMixin, generics.ListCreateAPIView):
             "The response holds the signing `secret` once. It cannot be shown again."
         ),
         request=WebhookCreateSerializer,
-        responses={201: WebhookCreatedSerializer, 400: ErrorSerializer, 401: ErrorSerializer, 409: ErrorSerializer},
+        responses={201: WebhookCreatedSerializer, 400: ErrorSerializer, 401: ErrorSerializer, 409: ErrorSerializer, 429: ErrorSerializer},
     )
     def post(self, request, *args, **kwargs):
         body = WebhookCreateSerializer(data=request.data)
@@ -88,7 +88,7 @@ class WebhookDetailView(UnitEndpointMixin, generics.GenericAPIView):
     @extend_schema(
         summary="Delete a webhook endpoint",
         description="Stops all messages to it. Messages that were still waiting are marked failed. The delivery history stays readable.",
-        responses={204: None, 401: ErrorSerializer, 404: ErrorSerializer},
+        responses={204: None, 401: ErrorSerializer, 404: ErrorSerializer, 429: ErrorSerializer},
     )
     def delete(self, request, uuid):
         endpoint = self.get_endpoint(uuid)
