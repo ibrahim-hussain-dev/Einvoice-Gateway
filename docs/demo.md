@@ -128,7 +128,7 @@ The alert rules have their own tests:
 promtool test rules deploy/monitoring/alerts.test.yml    # or: python manage.py test tests.test_metrics for the endpoint
 ```
 
-Open the Grafana dashboard (http://127.0.0.1:3000) while you run the burst from section 7 to see the `429`s appear in "Responses by status class".
+Open the Grafana dashboard (http://127.0.0.1:3000) while you run the burst from section 7 to see the `429`s appear in "Errors per second (4xx and 5xx)".
 
 ## 9. The evidence
 

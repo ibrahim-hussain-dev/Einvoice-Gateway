@@ -505,8 +505,8 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Responses by status class",
-      "description": "Errors only. 429 means clients hit the rate limit; 5xx is the gateway failing.",
+      "title": "Errors per second (4xx and 5xx)",
+      "description": "Empty means no errors in the window. 401 is a bad key or token, 429 means a client hit the rate limit, 5xx is the gateway failing.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -536,7 +536,8 @@
               "mode": "none"
             },
             "fillOpacity": 0
-          }
+          },
+          "noValue": "No errors"
         },
         "overrides": []
       },
