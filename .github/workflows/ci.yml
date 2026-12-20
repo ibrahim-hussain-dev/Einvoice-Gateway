@@ -84,6 +84,39 @@ jobs:
           done
           curl -fs http://127.0.0.1:8000/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/v1/invoices)" = "401"
+      - name: Metrics endpoint is off without a token and works with one
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/metrics)" = "404"
+          docker run -d --name gw-metrics -p 8001:8000 \
+            -e DJANGO_SECRET_KEY=ci-only-not-a-secret \
+            -e METRICS_TOKEN=ci-only-token \
+            -e PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus \
+            einvoice-gateway:ci
+          for i in $(seq 1 30); do
+            curl -fs http://127.0.0.1:8001/healthz && break
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/metrics)" = "401"
+          curl -fs -H "Authorization: Bearer ci-only-token" http://127.0.0.1:8001/metrics | grep 'gateway_http_requests_total{method="GET",route="healthz",status="200"}'
       - name: Show container logs on failure
         if: failure()
-        run: docker logs gw
+        run: |
+          docker logs gw
+          docker logs gw-metrics || true
+
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prometheus config, alert rules and alert tests
+        run: |
+          docker run --rm --entrypoint sh \
+            -v "$PWD/deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+            -v "$PWD/deploy/monitoring/alerts.test.yml:/etc/prometheus/alerts.test.yml:ro" \
+            prom/prometheus:v3.5.0 -c '
+              echo ci > /tmp/metrics_token
+              promtool check config /etc/prometheus/prometheus.yml &&
+              promtool test rules /etc/prometheus/alerts.test.yml'
+      - name: Grafana dashboard is valid JSON
+        run: python3 -m json.tool deploy/monitoring/grafana/dashboards/einvoice-gateway.json > /dev/null

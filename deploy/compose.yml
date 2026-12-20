@@ -2,6 +2,10 @@
 #
 #   docker compose --env-file .env -f deploy/compose.yml up -d --build --wait
 #
+# Add Prometheus and Grafana (needs METRICS_TOKEN and GRAFANA_ADMIN_PASSWORD in .env):
+#
+#   docker compose --env-file .env -f deploy/compose.yml --profile monitoring up -d --build --wait
+#
 # .env must contain DJANGO_SECRET_KEY and CREDENTIALS_ENCRYPTION_KEY (see the README). Nothing secret is written here.
 # The database password below is a throwaway value: the database is not published outside the compose network.
 
@@ -24,6 +28,7 @@ x-app: &app
     RATE_LIMIT_READ_PER_MINUTE: ${RATE_LIMIT_READ_PER_MINUTE:-600}
     RATE_LIMIT_WRITE_PER_MINUTE: ${RATE_LIMIT_WRITE_PER_MINUTE:-60}
     WEBHOOK_ALLOW_INSECURE: ${WEBHOOK_ALLOW_INSECURE:-0}
+    METRICS_TOKEN: ${METRICS_TOKEN:-}
 
 services:
   db:
@@ -61,6 +66,10 @@ services:
 
   web:
     <<: *app
+    environment:
+      <<: *app-env
+      # Where the three gunicorn workers keep their HTTP counters so /metrics can add them up.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -93,5 +102,56 @@ services:
       redis:
         condition: service_healthy
 
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    # The token is written to a file because Prometheus reads credentials from files, not from variables.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$METRICS_TOKEN" ] || { echo "Set METRICS_TOKEN in .env (the same value the web container uses)"; exit 1; }
+        printf %s "$$METRICS_TOKEN" > /tmp/metrics_token
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    depends_on:
+      web:
+        condition: service_healthy
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.6.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    # Without this check Grafana would start with its well-known default password (admin/admin).
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "Set GRAFANA_ADMIN_PASSWORD in .env"; exit 1; }
+        exec /run.sh
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
+  promdata:
+  grafanadata:

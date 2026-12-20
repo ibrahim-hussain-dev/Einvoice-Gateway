@@ -40,7 +40,7 @@ Interactive docs are at http://127.0.0.1:8000/v1/docs.
 
 ## Tests
 
-119 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and two rate-limit tests need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
+138 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and three tests (two rate-limit, one queue-length) need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
 
 | File | Covers |
 | --- | --- |
@@ -49,6 +49,7 @@ Interactive docs are at http://127.0.0.1:8000/v1/docs.
 | `test_api.py`, `test_api_keys.py` | Endpoints, authentication, unit isolation, key revocation |
 | `test_webhooks.py` | Signing, URL safety, outbox, delivery, retries, leases, API |
 | `test_rate_limit.py` | Per-key budgets, 429 and Retry-After, window reset, fail-open, 60 threads against Redis |
+| `test_metrics.py` | Token protection, per-status gauges, label cardinality, partial failure of `/metrics` |
 | `test_credentials.py`, `test_commands.py` | Encryption at rest, management commands |
 
 `tests/fake_zatca_server.py` is a small stand-in for ZATCA's HTTP API, so the real signing code runs offline. `zatca/fake.py` is a strict adapter that enforces the chain.

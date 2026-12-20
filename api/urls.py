@@ -1,7 +1,7 @@
 from django.urls import path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from api import views, webhook_views
+from api import metrics, views, webhook_views
 
 urlpatterns = [
     path("v1/invoices", views.InvoiceListCreateView.as_view(), name="invoice-list"),
@@ -14,6 +14,7 @@ urlpatterns = [
     path("v1/webhooks/<uuid:uuid>/deliveries", webhook_views.WebhookDeliveryListView.as_view(), name="webhook-deliveries"),
     path("healthz", views.HealthView.as_view(), name="healthz"),
     path("readyz", views.ReadyView.as_view(), name="readyz"),
+    path("metrics", metrics.metrics_view, name="metrics"),
     path("v1/schema", SpectacularAPIView.as_view(authentication_classes=[], permission_classes=[]), name="schema"),
     path("v1/docs", SpectacularSwaggerView.as_view(url_name="schema", authentication_classes=[], permission_classes=[]), name="docs"),
 ]

@@ -101,10 +101,39 @@ RATE_LIMIT_WRITE_PER_MINUTE=5 python manage.py runserver
 
 The sixth `POST` within the minute gets `429`, `Retry-After: <seconds>` and `{"error": {"code": "throttled", ...}}`. Sending the same request after that wait works. With several workers the count is shared only if `CACHE_URL` points to Redis. The container stack does this. In a test with 3 gunicorn workers and a limit of 10, a burst of 40 writes let 28 through with a per-process counter and exactly 10 with Redis. See [decision 7](decisions/0007-rate-limits-per-api-key.md).
 
-## 8. The evidence
+## 8. Metrics and alerts
+
+Start the stack with the monitoring profile (see [monitoring.md](monitoring.md)), then read the metrics:
 
 ```bash
-python manage.py test tests            # 119 tests
+curl -s http://127.0.0.1:8000/metrics -H "Authorization: Bearer $(grep ^METRICS_TOKEN= .env | cut -d= -f2)" | grep -E "^gateway_(invoices|oldest|collector|celery)"
+```
+
+```text
+gateway_invoices{status="pending"} 0.0
+gateway_invoices{status="reported"} 12.0
+gateway_oldest_unreported_invoice_age_seconds 0.0
+gateway_celery_queue_length 0.0
+gateway_collector_up{collector="database"} 1.0
+gateway_collector_up{collector="queue"} 1.0
+```
+
+The request counters add up across the three gunicorn workers: after 12 invoice requests, every scrape shows `gateway_http_requests_total{method="POST",route="v1/invoices",status="201"} 12.0`, whichever worker answered. The route is the URL pattern, so an invoice id never becomes a label.
+
+Without the token you get `401`, and with no `METRICS_TOKEN` set at all the URL is a `404`. A wrong token in Prometheus' config shows up as `up == 0` and the `GatewayDown` alert, with `server returned HTTP status 401 Unauthorized` on http://127.0.0.1:9090/targets.
+
+The alert rules have their own tests:
+
+```bash
+promtool test rules deploy/monitoring/alerts.test.yml    # or: python manage.py test tests.test_metrics for the endpoint
+```
+
+Open the Grafana dashboard (http://127.0.0.1:3000) while you run the burst from section 7 to see the `429`s appear in "Responses by status class".
+
+## 9. The evidence
+
+```bash
+python manage.py test tests            # 138 tests
 ```
 
 The CI badge in the README shows the same suite on PostgreSQL for two Python versions.

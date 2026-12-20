@@ -34,7 +34,7 @@ INSTALLED_APPS = [
     "api",
 ]
 
-MIDDLEWARE = ["api.middleware.RateLimitHeadersMiddleware"]
+MIDDLEWARE = ["api.metrics.MetricsMiddleware", "api.middleware.RateLimitHeadersMiddleware"]
 
 ROOT_URLCONF = "config.urls"
 
@@ -112,6 +112,9 @@ else:
 # The test runner turns DEBUG off, which would print the shared-cache warning on every test run.
 if sys.argv[1:2] == ["test"]:
     SILENCED_SYSTEM_CHECKS = ["api.W001"]
+
+# /metrics (Prometheus) needs this token as a Bearer token. With no token set the endpoint does not exist.
+METRICS_TOKEN = os.environ.get("METRICS_TOKEN", "")
 
 # Webhooks call URLs that merchants register. Outside development they must be https and public.
 WEBHOOK_ALLOW_INSECURE = env_bool("WEBHOOK_ALLOW_INSECURE", DEBUG)

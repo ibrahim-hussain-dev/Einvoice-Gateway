@@ -1,0 +1,81 @@
+# Run with: promtool test rules deploy/monitoring/alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: an invoice waiting 20 minutes raises InvoiceStuckUnreported, and one waiting 5 minutes does not
+    input_series:
+      - series: 'gateway_oldest_unreported_invoice_age_seconds'
+        values: '0+60x30'   # grows one minute per minute
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: InvoiceStuckUnreported
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: InvoiceStuckUnreported
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "An invoice has waited more than 15 minutes for its ZATCA answer"
+              description: "Pending or retrying for 25m 0s. Check the worker, Redis and ZATCA. The sweep runs every 5 minutes, so this should not happen."
+
+  - interval: 1m
+    name: a 10 percent error rate raises ServerErrors, but a few errors on almost no traffic do not
+    input_series:
+      - series: 'gateway_http_requests_total{method="POST",route="v1/invoices",status="201"}'
+        values: '0+54x30'
+      - series: 'gateway_http_requests_total{method="POST",route="v1/invoices",status="500"}'
+        values: '0+6x30'
+      - series: 'gateway_http_requests_total{method="GET",route="healthz",status="200"}'
+        values: '0+0.5x30'
+      - series: 'gateway_http_requests_total{method="GET",route="healthz",status="503"}'
+        values: '0+0.5x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ServerErrors
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ServerErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "More than 5% of requests fail with a 5xx"
+
+  - interval: 1m
+    name: invoices in review raise InvoicesNeedAPerson only after 10 minutes, and healthy statuses never do
+    input_series:
+      - series: 'gateway_invoices{status="review"}'
+        values: '0 0 0 2x30'
+      - series: 'gateway_invoices{status="reported"}'
+        values: '50x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: InvoicesNeedAPerson
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: InvoicesNeedAPerson
+        exp_alerts:
+          - exp_labels: {severity: warning, status: review}
+            exp_annotations:
+              summary: "2 invoice(s) in status review"
+              description: "These are never retried automatically. A person must fix the credentials (blocked) or look at ZATCA's answer (review), then retry."
+
+  - interval: 1m
+    name: a gateway that stops answering raises GatewayDown after 2 minutes
+    input_series:
+      - series: 'up{job="gateway"}'
+        values: '1 1 1 0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GatewayDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: GatewayDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: gateway}
+            exp_annotations:
+              summary: "The gateway cannot be scraped"
+              description: "Prometheus has not been able to read /metrics for 2 minutes. The API may be down, or METRICS_TOKEN does not match."

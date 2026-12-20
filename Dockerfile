@@ -19,4 +19,5 @@ EXPOSE 8000
 
 # No secrets are baked in. DJANGO_SECRET_KEY, CREDENTIALS_ENCRYPTION_KEY and the database settings
 # come from the environment when the container starts. See deploy/compose.yml.
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+# gunicorn.conf.py gathers the HTTP metrics of the three workers (only when PROMETHEUS_MULTIPROC_DIR is set).
+CMD ["gunicorn", "config.wsgi:application", "--config", "deploy/gunicorn.conf.py", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]

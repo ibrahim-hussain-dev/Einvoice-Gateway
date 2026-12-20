@@ -1,0 +1,77 @@
+# Alerts show up in the Prometheus UI (http://127.0.0.1:9090/alerts). Nothing sends them anywhere yet:
+# there is no Alertmanager, so a person has to look.
+groups:
+  - name: gateway
+    rules:
+      - alert: GatewayDown
+        expr: up{job="gateway"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "The gateway cannot be scraped"
+          description: "Prometheus has not been able to read /metrics for 2 minutes. The API may be down, or METRICS_TOKEN does not match."
+
+      - alert: InvoiceStuckUnreported
+        expr: gateway_oldest_unreported_invoice_age_seconds > 900
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "An invoice has waited more than 15 minutes for its ZATCA answer"
+          description: "Pending or retrying for {{ $value | humanizeDuration }}. Check the worker, Redis and ZATCA. The sweep runs every 5 minutes, so this should not happen."
+
+      - alert: InvoicesNeedAPerson
+        expr: gateway_invoices{status=~"blocked|review"} > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} invoice(s) in status {{ $labels.status }}"
+          description: "These are never retried automatically. A person must fix the credentials (blocked) or look at ZATCA's answer (review), then retry."
+
+      - alert: ServerErrors
+        expr: |
+          sum(rate(gateway_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(gateway_http_requests_total[5m])) > 0.05
+          and sum(rate(gateway_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "More than 5% of requests fail with a 5xx"
+
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(gateway_http_request_duration_seconds_bucket[5m]))) > 2
+          and sum(rate(gateway_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "95th percentile response time is above 2 seconds"
+
+      - alert: WebhookBacklog
+        expr: gateway_webhook_oldest_overdue_seconds > 600
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "A webhook message has been due for more than 10 minutes"
+          description: "The webhook sweep runs every minute. Check the worker and beat containers."
+
+      - alert: CeleryQueueBacklog
+        expr: gateway_celery_queue_length > 100
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} tasks are waiting in the Celery queue"
+
+      - alert: MetricsPartlyBlind
+        expr: gateway_collector_up == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "/metrics cannot read {{ $labels.collector }}"
+          description: "The business gauges for this part are missing, so the other alerts cannot fire for it."
+
+      - alert: ClientsBeingRateLimited
+        expr: sum(rate(gateway_http_requests_total{status="429"}[5m])) > 1
+        for: 10m
+        labels: {severity: info}
+        annotations:
+          summary: "Clients are hitting the rate limit"

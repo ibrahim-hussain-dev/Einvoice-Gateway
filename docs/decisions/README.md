@@ -9,3 +9,4 @@ Short notes on choices that were not obvious, and why they were made. Each one s
 5. [One API key belongs to one unit; there is no tenant model yet](0005-units-instead-of-tenants.md)
 6. [Webhook URLs are checked before they are called](0006-webhook-url-safety.md)
 7. [Rate limits per API key, counted in Redis, failing open](0007-rate-limits-per-api-key.md)
+8. [Metrics: counted in the workers for HTTP, read from the database for business state](0008-metrics-design.md)

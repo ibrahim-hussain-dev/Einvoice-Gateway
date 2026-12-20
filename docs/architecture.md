@@ -14,11 +14,13 @@ flowchart LR
     W <-->|"status and webhook outbox"| DB
     W -->|"signed XML"| Z[ZATCA sandbox]
     W -->|"signed webhook"| M[Merchant endpoint]
+    P[Prometheus] -->|"GET /metrics, token"| A
+    P --> G[Grafana]
 ```
 
 | Part | Job |
 | --- | --- |
-| `api` | HTTP layer: API key authentication, rate limits, idempotency headers, error shape, OpenAPI |
+| `api` | HTTP layer: API key authentication, rate limits, idempotency headers, error shape, OpenAPI, `/metrics` |
 | `units` | A unit is one ZATCA identity with its own key and its own invoice chain. Also API keys and the credential encryption |
 | `invoices` | `issue_invoice`: the locked, transactional step that gives an invoice its counter and signs it |
 | `reporting` | Sends stored invoices to ZATCA, maps the answer to a status, retries and sweeps |
@@ -163,6 +165,7 @@ If anything fails after step 1, the transaction rolls back and the counter was n
 
 - ZATCA private keys, CSID secrets and webhook secrets are encrypted at rest (Fernet) with a key held outside the database. API keys are stored only as SHA-256 hashes.
 - Every API query is scoped to the unit that owns the API key. Another unit's invoice or webhook answers `404`.
+- `/metrics` needs its own token, and does not exist if none is set ([decision 8](decisions/0008-metrics-design.md)).
 - Each API key has a read and a write budget per minute, counted in Redis. Over budget answers `429` with `Retry-After` ([decision 7](decisions/0007-rate-limits-per-api-key.md)).
 - Webhook URLs must be https and resolve only to public addresses; redirects are not followed; messages are signed with a timestamp ([decision 6](decisions/0006-webhook-url-safety.md)).
 - Only ZATCA's test VAT number and invented data are used. ZATCA's SDK files are not committed. No secret is in the repository or the image.
