@@ -4,7 +4,7 @@
 | --- | --- |
 | Owner | Ibrahim Hussain |
 | Date | 2026-12-18 |
-| Status | Planning. Replaces the booking and invoicing backend plan |
+| Status | In progress. Core API, chain, retries and webhooks are built and tested against the sandbox. See [section 17](#17-implementation-status-and-changes-from-the-plan) |
 | Budget | $0 |
 | Duration | 14 weeks, part-time |
 
@@ -26,6 +26,7 @@
 14. [Deliverables](#14-deliverables)
 15. [Risks and open questions](#15-risks-and-open-questions)
 16. [Sources](#16-sources)
+17. [Implementation status and changes from the plan](#17-implementation-status-and-changes-from-the-plan)
 
 ## 1. Abstract
 
@@ -400,11 +401,11 @@ If it fails, find whether XML, onboarding or the API is the blocker. If still bl
 
 ## 14. Deliverables
 
-- [ ] Public repository with README, architecture notes and decision records
-- [ ] Working API with OpenAPI documentation
+- [x] Public repository with README, architecture notes and decision records
+- [x] Working API with OpenAPI documentation
 - [ ] Sandbox reporting evidence (request, response, signed XML)
 - [ ] CI badge, coverage figure and image scan
-- [ ] Concurrency, idempotency, chain and isolation test results
+- [x] Concurrency, idempotency, chain and isolation test results (101 tests, run in CI)
 - [ ] Ansible rebuild log and Terraform validation
 - [ ] Restore drill log with measured data loss window and restore time
 - [ ] Dashboards, alert screenshots and two postmortems
@@ -436,3 +437,42 @@ Open questions:
 - [ZATCA e-invoicing explainer with Wave 25 dates](https://tempaxis.com/zatca-e-invoicing-explained/)
 - [ZATCA QR code tags](https://goroute.ai/blog/zatca-qr-code-phase-2/)
 - [zatca-tools-sdk](https://github.com/muhannadhg/zatca-tools-sdk)
+
+## 17. Implementation status and changes from the plan
+
+Last updated 2026-12-19. Sections 1 to 16 are the plan as written on 2026-12-18 and are kept unchanged below this line, so the plan and what happened can be compared. Where the two differ, this section is the truth.
+
+### Built
+
+| Plan | State |
+| --- | --- |
+| Sandbox spike (weeks 1 to 2) | Done. Go decision. See [spike findings](spike-findings.md) |
+| Core API, chain, CI (weeks 3 to 5) | Done: invoices, gapless chain under concurrency, idempotency, per-key unit isolation, OpenAPI, GitHub Actions on PostgreSQL |
+| Retries, sweep, webhooks (weeks 6 to 7) | Done: Celery retries with backoff, a sweep every 5 minutes, signed webhooks with an outbox, retries and delivery history |
+| Docker image and compose stack | Done, verified on a laptop and in CI |
+| Documentation (week 14) | Done early: README, architecture, six decision records, demo script |
+
+### Changed from the plan
+
+| Plan | What was built | Why |
+| --- | --- | --- |
+| Tenants, with units inside them | Units only ([decision 5](decisions/0005-units-instead-of-tenants.md)) | Isolation per unit was the part that mattered. A tenant layer adds nothing a portfolio can demonstrate that units do not |
+| `POST /v1/units` and a units API | Management commands: `onboard_sandbox_unit`, `create_api_key`, `list_api_keys`, `revoke_api_key` | Onboarding creates private keys, so a command run by the operator was simpler and safer than a public endpoint |
+| An audit app | Not built. Each invoice and webhook delivery keeps its own attempt history | Not needed for the core behaviour, so it was cut first |
+| pytest | Django's test runner (`manage.py test`) | One fewer dependency. Tests are plain `unittest` classes |
+| The plan's error format | `{"error": {"code", "message", "details"}}` everywhere | Decided during week 3 |
+| Caddy as the front proxy | Not built. The compose stack publishes gunicorn on `127.0.0.1:8000` | Deployment (Ansible host) has not started |
+| Credit and debit notes, standard (B2B) invoices | Accepted by the API, but untested and never sent to the sandbox | Only the simplified invoice flow was proven. Treat the rest as unverified |
+| Python 3.12 | Tested on 3.13 and 3.14, image on 3.13 | The versions installed when the work started |
+
+### Not started
+
+Admin view, rate limits, metrics and alerts, incidents and postmortems, Ansible, Terraform, backup and restore drill, zero-downtime release, load test, demo video, case study. Rate limits and metrics are the next planned step. The README states these limits openly.
+
+### Evidence
+
+The deliverables ticked in section 14 each link to something in the repository. Items with no tick have no evidence yet, and the CV should not claim them.
+
+### Open questions
+
+Both unverified production questions in section 15 are still open. The sandbox cannot answer them, and the gateway keeps its own checks so that it does not depend on the answers.

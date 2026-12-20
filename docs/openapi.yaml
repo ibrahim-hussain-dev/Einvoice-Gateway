@@ -1,0 +1,817 @@
+openapi: 3.0.3
+info:
+  title: einvoice-gateway
+  version: 0.1.0
+  description: Turns a JSON invoice into a signed ZATCA Phase 2 invoice and reports
+    it. Sandbox only.
+paths:
+  /healthz:
+    get:
+      operationId: healthz_retrieve
+      summary: Is the service up
+      tags:
+      - healthz
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /readyz:
+    get:
+      operationId: readyz_retrieve
+      summary: Is the service ready (database reachable)
+      tags:
+      - readyz
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /v1/invoices:
+    get:
+      operationId: v1_invoices_list
+      summary: List invoices
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - blocked
+          - pending
+          - rejected
+          - reported
+          - retrying
+          - review
+        description: Only invoices in this status.
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedInvoiceList'
+          description: ''
+    post:
+      operationId: v1_invoices_create
+      description: 'Signs the invoice as the next link in the unit''s chain and queues
+        it for ZATCA. The response is immediate: poll `GET /v1/invoices/{id}` for
+        the final status.'
+      summary: Issue an invoice
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Any unique string (max 128 characters) for this invoice. Sending
+          it again with the same body returns the same invoice and uses no new counter.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/invoices/{uuid}:
+    get:
+      operationId: v1_invoices_retrieve
+      description: Looks invoices up inside the caller's own unit only, so another
+        unit's invoice is simply not found.
+      summary: Get one invoice
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/invoices/{uuid}/retry:
+    post:
+      operationId: v1_invoices_retry_create
+      description: 'Only for invoices in `blocked` or `review`, after the cause is
+        fixed. The signed content is not changed. A `rejected` invoice cannot be retried:
+        issue a corrected invoice instead.'
+      summary: Send a blocked or review invoice again
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/invoices/{uuid}/xml:
+    get:
+      operationId: v1_invoices_xml_retrieve
+      description: ZATCA's stamped copy for a cleared (B2B) invoice, otherwise the
+        XML the gateway signed.
+      summary: Download the invoice XML
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/xml:
+              schema:
+                type: string
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/webhooks:
+    get:
+      operationId: v1_webhooks_list
+      description: Looks endpoints up inside the caller's own unit only.
+      summary: List webhook endpoints
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - webhooks
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookEndpointList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: v1_webhooks_create
+      description: The gateway sends a signed POST to this URL when an invoice reaches
+        `reported`, `rejected`, `blocked` or `review`. The response holds the signing
+        `secret` once. It cannot be shown again.
+      summary: Register a webhook endpoint
+      tags:
+      - webhooks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookCreated'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/webhooks/{uuid}:
+    delete:
+      operationId: v1_webhooks_destroy
+      description: Stops all messages to it. Messages that were still waiting are
+        marked failed. The delivery history stays readable.
+      summary: Delete a webhook endpoint
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - webhooks
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/webhooks/{uuid}/deliveries:
+    get:
+      operationId: v1_webhooks_deliveries_list
+      description: Looks endpoints up inside the caller's own unit only.
+      summary: List the messages sent to an endpoint
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - delivered
+          - failed
+          - pending
+        description: Only messages in this status.
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - webhooks
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookDeliveryList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /v1/webhooks/{uuid}/ping:
+    post:
+      operationId: v1_webhooks_ping_create
+      description: Queues a `ping` event so you can check your receiver and its signature
+        check without issuing an invoice.
+      summary: Send a test message
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - webhooks
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+      required:
+      - error
+    ErrorDetail:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - code
+      - details
+      - message
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+          readOnly: true
+        invoice_type:
+          type: string
+          readOnly: true
+        kind:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        counter:
+          type: integer
+        hash:
+          type: string
+        previous_hash:
+          type: string
+        qr:
+          type: string
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        last_http_status:
+          type: integer
+          readOnly: true
+          nullable: true
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reported_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - attempts
+      - counter
+      - created_at
+      - errors
+      - hash
+      - id
+      - invoice_type
+      - kind
+      - last_http_status
+      - number
+      - previous_hash
+      - qr
+      - reported_at
+      - status
+      - warnings
+    InvoiceItem:
+      type: object
+      properties:
+        name:
+          type: string
+        quantity:
+          type: number
+          format: double
+        unit_price:
+          type: number
+          format: double
+      required:
+      - name
+      - quantity
+      - unit_price
+    InvoiceRequest:
+      type: object
+      description: Documents the request body. The body itself is validated by the
+        signing library, which refuses unknown fields.
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        number:
+          type: string
+          description: Your own invoice number. Unique per unit.
+          maxLength: 127
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceItem'
+        buyer:
+          type: object
+          additionalProperties: {}
+          description: 'Required for standard (B2B) invoices: name, vat_number or
+            id, address.'
+        discount:
+          type: number
+          format: double
+        prices_include_vat:
+          type: boolean
+        original_invoice:
+          type: string
+          description: 'Credit and debit notes: the invoice number being adjusted.'
+        reason:
+          type: string
+          description: 'Credit and debit notes: why it was issued.'
+        date:
+          type: string
+          description: YYYY-MM-DD, Riyadh time. Defaults to now.
+        time:
+          type: string
+          description: HH:MM:SS, Riyadh time. Defaults to now.
+      required:
+      - items
+      - number
+      - type
+    KindEnum:
+      enum:
+      - invoice
+      - credit
+      - debit
+      type: string
+      description: |-
+        * `invoice` - invoice
+        * `credit` - credit
+        * `debit` - debit
+    PaginatedInvoiceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+    PaginatedWebhookDeliveryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+    PaginatedWebhookEndpointList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEndpoint'
+    StatusEnum:
+      enum:
+      - pending
+      - retrying
+      - reported
+      - rejected
+      - blocked
+      - review
+      type: string
+      description: |-
+        * `pending` - Signed, not yet sent
+        * `retrying` - Sent without a verdict, will be sent again
+        * `reported` - Accepted by ZATCA (reported or cleared)
+        * `rejected` - Refused by ZATCA. Never retried
+        * `blocked` - Credentials refused (401/403)
+        * `review` - Unexpected answer. Needs a person
+    TypeEnum:
+      enum:
+      - simplified
+      - standard
+      type: string
+      description: |-
+        * `simplified` - simplified
+        * `standard` - standard
+    WebhookCreate:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Where to send events. Must be https and public (http and localhost
+            only in development).
+          maxLength: 500
+      required:
+      - url
+    WebhookCreated:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        url:
+          type: string
+          format: uri
+          readOnly: true
+        active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        secret:
+          type: string
+          readOnly: true
+          description: Used to check the signature of each message. Shown only now,
+            so store it.
+      required:
+      - active
+      - created_at
+      - id
+      - secret
+      - url
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        event:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        last_http_status:
+          type: integer
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+        next_attempt_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        delivered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        invoice_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        payload:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+      required:
+      - attempts
+      - created_at
+      - delivered_at
+      - event
+      - id
+      - invoice_id
+      - last_error
+      - last_http_status
+      - next_attempt_at
+      - payload
+      - status
+    WebhookEndpoint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        url:
+          type: string
+          format: uri
+          readOnly: true
+        active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - active
+      - created_at
+      - id
+      - url
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 'An API key created with: python manage.py create_api_key'

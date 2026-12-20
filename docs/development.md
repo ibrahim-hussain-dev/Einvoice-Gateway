@@ -1,0 +1,71 @@
+# Development
+
+Needs Python and Docker. Tested on Python 3.13 and 3.14; the Docker image uses 3.13.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+docker compose -f deploy/compose.dev.yml up -d --wait     # PostgreSQL on 5433, Redis on 6380
+cp .env.example .env
+echo "CREDENTIALS_ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> .env
+
+python manage.py migrate
+python manage.py test tests
+```
+
+`CREDENTIALS_ENCRYPTION_KEY` protects every stored private key and webhook secret. Back it up in a password manager. If it is lost, those secrets cannot be read. `.env` is ignored by git.
+
+## Try it against the ZATCA sandbox
+
+```bash
+python manage.py onboard_sandbox_unit --name "Demo unit"     # CSR, compliance checks, production CSID, stored encrypted
+python manage.py demo_flow --unit 1 --count 3                # three chained invoices reported to the sandbox
+python manage.py create_api_key --unit 1 --name "my laptop"  # prints the key once
+python manage.py runserver
+```
+
+Interactive docs are at http://127.0.0.1:8000/v1/docs.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `onboard_sandbox_unit` | Create a unit and onboard it to the sandbox |
+| `demo_flow` | Issue and report a few invoices and print the chain |
+| `create_api_key`, `list_api_keys`, `revoke_api_key` | Manage API keys |
+| `sweep_pending` | Queue every invoice still pending or retrying |
+| `sweep_webhooks` | Queue every webhook message that is due |
+
+## Tests
+
+101 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, so CI runs everything on PostgreSQL 16.
+
+| File | Covers |
+| --- | --- |
+| `test_chain.py`, `test_concurrency.py` | Counter and hash chain, idempotency, rollback, parallel writers |
+| `test_reporting.py`, `test_library_adapter.py` | Outcome mapping, retries, sweep, the ZATCA library adapter |
+| `test_api.py`, `test_api_keys.py` | Endpoints, authentication, unit isolation, key revocation |
+| `test_webhooks.py` | Signing, URL safety, outbox, delivery, retries, leases, API |
+| `test_credentials.py`, `test_commands.py` | Encryption at rest, management commands |
+
+`tests/fake_zatca_server.py` is a small stand-in for ZATCA's HTTP API, so the real signing code runs offline. `zatca/fake.py` is a strict adapter that enforces the chain.
+
+Regenerate the committed API schema after changing an endpoint:
+
+```bash
+python manage.py spectacular --file docs/openapi.yaml
+```
+
+## Sandbox spike
+
+`spike/` holds the first scripts, which call the library directly (see [spike-findings](spike-findings.md)):
+
+```bash
+python spike/day1.py
+python spike/day2.py
+python spike/read_xml.py out/INV-0001.xml
+```
+
+Private keys and chain state from these scripts go to `.local/`, and signed XML to `out/`. Both are ignored by git.
