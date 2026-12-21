@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | `api` | HTTP layer: API key authentication, rate limits, idempotency headers, error shape, OpenAPI, `/metrics` |
 | `units` | A unit is one ZATCA identity with its own key and its own invoice chain. Also API keys and the credential encryption |
-| `invoices` | `issue_invoice`: the locked, transactional step that gives an invoice its counter and signs it |
+| `invoices` | `issue_invoice`: the locked, transactional step that gives an invoice its counter and signs it. For a credit or debit note it also checks the original invoice and the credit cap under the same lock |
 | `reporting` | Sends stored invoices to ZATCA, maps the answer to a status, retries and sweeps |
 | `webhooks` | Endpoints, the outbox of messages, signing, delivery with retries |
 | `zatca` | The only code that knows ZATCA. `base.py` is the interface, `library.py` wraps `zatca-tools-sdk`, `fake.py` is the test stand-in |

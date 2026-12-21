@@ -31,13 +31,14 @@ class InvoiceSerializer(serializers.ModelSerializer):
     counter = serializers.IntegerField(source="icv")
     hash = serializers.CharField(source="invoice_hash")
     previous_hash = serializers.CharField(source="pih")
+    original_invoice = serializers.CharField(source="original.number", read_only=True, default=None, allow_null=True, help_text="Credit and debit notes: the number of the invoice adjusted.")
     errors = serializers.SerializerMethodField()
     warnings = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
         fields = [
-            "id", "number", "invoice_type", "kind", "status", "counter", "hash", "previous_hash", "qr",
+            "id", "number", "invoice_type", "kind", "original_invoice", "reason", "total", "status", "counter", "hash", "previous_hash", "qr",
             "attempts", "last_http_status", "errors", "warnings", "created_at", "reported_at",
         ]
         read_only_fields = fields

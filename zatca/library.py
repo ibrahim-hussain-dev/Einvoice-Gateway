@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Mapping, Optional
 
 from zatca_tools import Invoice, Zatca, ZatcaToolsError
@@ -68,6 +69,7 @@ class LibraryAdapter:
             xml=invoice.xml,
             date=invoice.date,
             time=invoice.time,
+            total=Decimal(str(invoice.totals["total"])).quantize(Decimal("0.01")),
         )
 
     def submit(self, credentials, invoice: SignedInvoice) -> SubmitOutcome:

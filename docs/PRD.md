@@ -69,7 +69,7 @@ The project finishes after the Wave 25 deadline. It demonstrates the solution; i
 | Release | Included |
 | --- | --- |
 | **R1 (this document)** | Multi-tenancy, sandbox onboarding, simplified (B2C) invoices with credit and debit notes, reporting, retries, status API, webhooks, admin view, DevOps |
-| **R2 (later)** | Standard (B2B) clearance, simulation environment, bilingual PDF invoices |
+| **R2 (later)** | Standard (B2B) clearance (built early, in week 9), simulation environment, bilingual PDF invoices |
 | **Out of scope** | Accounting, inventory, payments, front-end app, production ZATCA use, Kubernetes, microservices |
 
 ## 5. Requirements
@@ -405,7 +405,7 @@ If it fails, find whether XML, onboarding or the API is the blocker. If still bl
 - [x] Working API with OpenAPI documentation
 - [ ] Sandbox reporting evidence (request, response, signed XML)
 - [ ] CI badge, coverage figure and image scan
-- [x] Concurrency, idempotency, chain and isolation test results (138 tests, run in CI)
+- [x] Concurrency, idempotency, chain and isolation test results (166 tests, run in CI)
 - [ ] Ansible rebuild log and Terraform validation
 - [ ] Restore drill log with measured data loss window and restore time
 - [ ] Dashboards, alert screenshots and two postmortems
@@ -440,7 +440,7 @@ Open questions:
 
 ## 17. Implementation status and changes from the plan
 
-Last updated 2026-12-20. Sections 1 to 16 are the plan as written on 2026-12-18 and are kept unchanged below this line, so the plan and what happened can be compared. Where the two differ, this section is the truth.
+Last updated 2026-12-21. Sections 1 to 16 are the plan as written on 2026-12-18 and are kept unchanged below this line, so the plan and what happened can be compared. Where the two differ, this section is the truth.
 
 ### Built
 
@@ -451,8 +451,9 @@ Last updated 2026-12-20. Sections 1 to 16 are the plan as written on 2026-12-18 
 | Retries, sweep, webhooks (weeks 6 to 7) | Done: Celery retries with backoff, a sweep every 5 minutes, signed webhooks with an outbox, retries and delivery history |
 | Docker image and compose stack | Done, verified on a laptop and in CI |
 | Rate limits per API key | Done: 600 reads and 60 writes per minute by default, counted in Redis, `429` with `Retry-After` ([decision 7](decisions/0007-rate-limits-per-api-key.md)) |
+| Standard (B2B) invoices, credit and debit notes (week 9) | Done: clearance with the stamped copy kept and served, notes with original and reason, the gateway checks the reference and the credit cap because the sandbox does not ([decision 9](decisions/0009-credit-and-debit-notes.md)). Checked once against the sandbox ([spike findings](spike-findings.md#week-9-standard-invoices-and-credit-and-debit-notes)). Not done: PDF output |
 | Monitoring (weeks 11 to 12, partly) | Done: token-protected `/metrics`, Prometheus with 9 alert rules (unit-tested with `promtool`), a Grafana dashboard ([monitoring](monitoring.md)). Not done: alert delivery, incidents and postmortems |
-| Documentation (week 14) | Done early: README, architecture, eight decision records, demo script |
+| Documentation (week 14) | Done early: README, architecture, nine decision records, demo script |
 
 ### Changed from the plan
 
@@ -464,12 +465,12 @@ Last updated 2026-12-20. Sections 1 to 16 are the plan as written on 2026-12-18 
 | pytest | Django's test runner (`manage.py test`) | One fewer dependency. Tests are plain `unittest` classes |
 | The plan's error format | `{"error": {"code", "message", "details"}}` everywhere | Decided during week 3 |
 | Caddy as the front proxy | Not built. The compose stack publishes gunicorn on `127.0.0.1:8000` | Deployment (Ansible host) has not started |
-| Credit and debit notes, standard (B2B) invoices | Accepted by the API, but untested and never sent to the sandbox | Only the simplified invoice flow was proven. Treat the rest as unverified |
+| Credit and debit notes, standard (B2B) invoices | Built in week 9 and checked against the sandbox once ([spike findings](spike-findings.md#week-9-standard-invoices-and-credit-and-debit-notes)). The gateway enforces the note rules itself ([decision 9](decisions/0009-credit-and-debit-notes.md)) | The sandbox accepted notes for invoices that do not exist. Production behaviour is unverified |
 | Python 3.12 | Tested on 3.13 and 3.14, image on 3.13 | The versions installed when the work started |
 
 ### Not started
 
-Admin view, alert delivery (Alertmanager), incidents and postmortems, Ansible, Terraform, backup and restore drill, zero-downtime release, load test, demo video, case study. The next steps are a free public demo and standard and credit/debit invoices. The README states these limits openly.
+Admin view, alert delivery (Alertmanager), incidents and postmortems, Ansible, Terraform, backup and restore drill, zero-downtime release, load test, demo video, case study. The next steps are a free public demo and PDF output. The README states these limits openly.
 
 ### Evidence
 

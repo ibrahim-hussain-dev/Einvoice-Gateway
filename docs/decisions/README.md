@@ -10,3 +10,4 @@ Short notes on choices that were not obvious, and why they were made. Each one s
 6. [Webhook URLs are checked before they are called](0006-webhook-url-safety.md)
 7. [Rate limits per API key, counted in Redis, failing open](0007-rate-limits-per-api-key.md)
 8. [Metrics: counted in the workers for HTTP, read from the database for business state](0008-metrics-design.md)
+9. [Credit and debit notes: the gateway checks what ZATCA's sandbox does not](0009-credit-and-debit-notes.md)

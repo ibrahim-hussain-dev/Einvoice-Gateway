@@ -30,6 +30,11 @@ class Invoice(models.Model):
     xml = models.TextField()
     issue_date = models.CharField(max_length=10)
     issue_time = models.CharField(max_length=8)
+    total = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Payable amount including VAT. Empty only for rows created before the gateway recorded it and whose XML could not be read.")
+
+    # Credit and debit notes: which invoice they adjust, and why.
+    original = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="notes")
+    reason = models.TextField(blank=True)
 
     # What happened when we sent it.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)

@@ -13,11 +13,18 @@ import hashlib
 import uuid as uuid_lib
 from collections import deque
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Iterable, Mapping, Optional, Union
 
 from zatca_tools import INITIAL_PIH
 
 from .base import InvalidInvoiceError, Outcome, SignedInvoice, SubmitOutcome
+
+
+def _total(items) -> Decimal:
+    """Items plus 15% VAT, rounded to halalas. Enough for tests: no discounts, no exempt lines."""
+    net = sum(Decimal(str(i["quantity"])) * Decimal(str(i["unit_price"])) for i in items)
+    return (net * Decimal("1.15")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 class FakeAdapter:
@@ -35,6 +42,16 @@ class FakeAdapter:
         items = payload.get("items")
         if not isinstance(items, list) or not items:
             raise InvalidInvoiceError("An invoice needs items.", [{"field": "items", "message": "items is required."}])
+        problems = []
+        if payload.get("type") == "standard" and not payload.get("buyer"):
+            problems.append({"field": "buyer", "message": "A standard (B2B) invoice names its buyer."})
+        if payload.get("kind") in ("credit", "debit"):
+            if not payload.get("original_invoice"):
+                problems.append({"field": "original_invoice", "message": "A credit or debit note names the invoice it adjusts.", "rule": "BR-KSA-56"})
+            if not payload.get("reason"):
+                problems.append({"field": "reason", "message": "A credit or debit note states why it was issued.", "rule": "BR-KSA-17"})
+        if problems:
+            raise InvalidInvoiceError(problems[0]["message"], problems)
         digest = hashlib.sha256(f"{payload['number']}|{icv}|{pih}".encode()).digest()
         now = datetime.now(timezone.utc)
         return SignedInvoice(
@@ -49,6 +66,7 @@ class FakeAdapter:
             xml=f"<Invoice><ID>{payload['number']}</ID><ICV>{icv}</ICV><PIH>{pih}</PIH></Invoice>",
             date=now.strftime("%Y-%m-%d"),
             time=now.strftime("%H:%M:%S"),
+            total=_total(items),
         )
 
     def submit(self, credentials: Mapping[str, str], invoice: SignedInvoice) -> SubmitOutcome:

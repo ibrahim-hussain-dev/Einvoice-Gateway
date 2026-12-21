@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import Enum
 from typing import Any, Mapping, Optional, Protocol
 
@@ -32,6 +33,7 @@ class SignedInvoice:
     xml: str
     date: str
     time: str
+    total: Decimal = Decimal("0")  # payable amount including VAT, always positive (a credit note's total is what it takes off)
 
 
 @dataclass(frozen=True)

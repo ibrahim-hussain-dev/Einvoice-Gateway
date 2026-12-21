@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from api.errors import error_body
 from api.serializers import ErrorSerializer, InvoiceRequestSerializer, InvoiceSerializer
-from invoices.errors import DuplicateInvoiceNumber, IdempotencyConflict, InvalidInvoice
+from invoices.errors import DuplicateInvoiceNumber, IdempotencyConflict, InvalidInvoice, OriginalInvoiceError
 from invoices.models import Invoice
 from invoices.services import issue_invoice
 from reporting.services import NotRetryable, requeue_invoice
@@ -28,7 +28,13 @@ ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 409: ErrorSerializer, 429:
     ),
     post=extend_schema(
         summary="Issue an invoice",
-        description="Signs the invoice as the next link in the unit's chain and queues it for ZATCA. The response is immediate: poll `GET /v1/invoices/{id}` for the final status.",
+        description=(
+            "Signs the invoice as the next link in the unit's chain and queues it for ZATCA. The response is immediate: poll `GET /v1/invoices/{id}` for the final status.\n\n"
+            "`type` is `simplified` (B2C, reported to ZATCA) or `standard` (B2B, cleared by ZATCA; a standard invoice needs `buyer`). "
+            "`kind` is `invoice`, `credit` or `debit`. A credit or debit note needs `original_invoice` and `reason`. "
+            "The gateway also requires the original to be one of this unit's own invoices that ZATCA has accepted (`reported`), "
+            "and credit notes together may not exceed what was invoiced. ZATCA's sandbox checks none of this."
+        ),
         request=InvoiceRequestSerializer,
         parameters=[IDEMPOTENCY_HEADER],
         responses={201: InvoiceSerializer, 200: InvoiceSerializer, **ERRORS},
@@ -38,7 +44,7 @@ class InvoiceListCreateView(generics.ListCreateAPIView):
     serializer_class = InvoiceSerializer
 
     def get_queryset(self):
-        queryset = Invoice.objects.filter(unit=self.request.user.unit).order_by("-icv")
+        queryset = Invoice.objects.filter(unit=self.request.user.unit).select_related("original").order_by("-icv")
         wanted = self.request.query_params.get("status")
         if wanted:
             if wanted not in Invoice.Status.values:
@@ -58,6 +64,8 @@ class InvoiceListCreateView(generics.ListCreateAPIView):
             return Response(error_body("idempotency_key_reused", str(error)), status=status.HTTP_409_CONFLICT)
         except DuplicateInvoiceNumber as error:
             return Response(error_body("duplicate_invoice_number", str(error)), status=status.HTTP_409_CONFLICT)
+        except OriginalInvoiceError as error:
+            return Response(error_body(error.code, str(error)), status=error.http_status)
         headers = {} if created else {"Idempotent-Replayed": "true"}
         return Response(InvoiceSerializer(invoice).data, status=201 if created else 200, headers=headers)
 
@@ -68,7 +76,7 @@ class UnitInvoiceMixin:
     lookup_field = "uuid"
 
     def get_queryset(self):
-        return Invoice.objects.filter(unit=self.request.user.unit)
+        return Invoice.objects.filter(unit=self.request.user.unit).select_related("original")
 
 
 @extend_schema(summary="Get one invoice", responses={200: InvoiceSerializer, 404: ErrorSerializer, 429: ErrorSerializer})

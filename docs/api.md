@@ -31,6 +31,9 @@ The response is the invoice as stored, for example (QR shortened):
   "number": "INV-1001",
   "invoice_type": "simplified",
   "kind": "invoice",
+  "original_invoice": null,
+  "reason": "",
+  "total": "115.00",
   "status": "pending",
   "counter": 4,
   "hash": "W+P3XC8NJ5Z49asyvOgFbfeywVBmcVh/pyX+xqp6s2c=",
@@ -46,6 +49,34 @@ The response is the invoice as stored, for example (QR shortened):
 ```
 
 `previous_hash` is the `hash` of counter 3. That link is the chain. The first invoice of a unit links to ZATCA's fixed initial hash.
+
+### Standard invoices, credit notes and debit notes
+
+`type` is `simplified` (B2C: reported to ZATCA) or `standard` (B2B: cleared by ZATCA). A standard invoice needs a `buyer`. For one that ZATCA cleared, `status` is `reported` and `GET /v1/invoices/{id}/xml` returns ZATCA's stamped copy. Share a standard invoice with the buyer only after that.
+
+```bash
+# a standard invoice
+curl -X POST http://127.0.0.1:8000/v1/invoices -H "Authorization: Bearer $KEY" -H "Idempotency-Key: order-2001" -H "Content-Type: application/json" \
+  -d '{"type":"standard","number":"INV-2001","items":[{"name":"Consulting","quantity":2,"unit_price":100}],
+       "buyer":{"name":"Buyer Trading Co.","vat_number":"399999999800003",
+                "address":{"street":"King Fahd Road","building_number":"8228","district":"Al Olaya","city":"Riyadh","postal_code":"12244"}}}'
+
+# once INV-2001 is reported: a credit note for half of it
+curl -X POST http://127.0.0.1:8000/v1/invoices -H "Authorization: Bearer $KEY" -H "Idempotency-Key: credit-2001-a" -H "Content-Type: application/json" \
+  -d '{"type":"standard","kind":"credit","number":"CN-2001","original_invoice":"INV-2001","reason":"Returned goods",
+       "items":[{"name":"Consulting","quantity":1,"unit_price":100}],"buyer":{...same buyer...}}'
+```
+
+A credit or debit note (`kind` `credit` or `debit`) needs `original_invoice` (the number of the invoice it adjusts) and `reason`. ZATCA's sandbox checks neither the reference nor the amount, so the gateway does ([decision 9](decisions/0009-credit-and-debit-notes.md)):
+
+| Refused with | When |
+| --- | --- |
+| `400 invalid_invoice` | The signing library finds a problem: no buyer or incomplete buyer address, no `original_invoice`, no `reason`. `details` carry ZATCA's rule codes (for example `BR-KSA-56`) |
+| `400 invalid_original_invoice` | `original_invoice` is not an invoice of your unit, or is itself a note |
+| `409 original_not_reported` | The original is not accepted by ZATCA yet (or was rejected). Wait for it to be `reported` and send the note again |
+| `409 credit_exceeds_original` | Credit notes together would exceed the invoice plus its debit notes. The message says by how much. A credit note ZATCA rejected does not count; one still waiting does |
+
+Nothing is stored and no counter is used when a note is refused. The invoice response shows `original_invoice`, `reason` and `total` (the amount including VAT, as a string).
 
 ### Status
 

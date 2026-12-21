@@ -84,9 +84,10 @@ paths:
           description: ''
     post:
       operationId: v1_invoices_create
-      description: 'Signs the invoice as the next link in the unit''s chain and queues
-        it for ZATCA. The response is immediate: poll `GET /v1/invoices/{id}` for
-        the final status.'
+      description: |-
+        Signs the invoice as the next link in the unit's chain and queues it for ZATCA. The response is immediate: poll `GET /v1/invoices/{id}` for the final status.
+
+        `type` is `simplified` (B2C, reported to ZATCA) or `standard` (B2B, cleared by ZATCA; a standard invoice needs `buyer`). `kind` is `invoice`, `credit` or `debit`. A credit or debit note needs `original_invoice` and `reason`. The gateway also requires the original to be one of this unit's own invoices that ZATCA has accepted (`reported`), and credit notes together may not exceed what was invoiced. ZATCA's sandbox checks none of this.
       summary: Issue an invoice
       parameters:
       - in: header
@@ -528,6 +529,22 @@ components:
         kind:
           type: string
           readOnly: true
+        original_invoice:
+          type: string
+          readOnly: true
+          nullable: true
+          description: 'Credit and debit notes: the number of the invoice adjusted.'
+        reason:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: Payable amount including VAT. Empty only for rows created before
+            the gateway recorded it and whose XML could not be read.
         status:
           allOf:
           - $ref: '#/components/schemas/StatusEnum'
@@ -580,10 +597,13 @@ components:
       - kind
       - last_http_status
       - number
+      - original_invoice
       - previous_hash
       - qr
+      - reason
       - reported_at
       - status
+      - total
       - warnings
     InvoiceItem:
       type: object

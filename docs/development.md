@@ -40,7 +40,7 @@ Interactive docs are at http://127.0.0.1:8000/v1/docs.
 
 ## Tests
 
-138 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and three tests (two rate-limit, one queue-length) need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
+166 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and three tests (two rate-limit, one queue-length) need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
 
 | File | Covers |
 | --- | --- |
@@ -50,9 +50,10 @@ Interactive docs are at http://127.0.0.1:8000/v1/docs.
 | `test_webhooks.py` | Signing, URL safety, outbox, delivery, retries, leases, API |
 | `test_rate_limit.py` | Per-key budgets, 429 and Retry-After, window reset, fail-open, 60 threads against Redis |
 | `test_metrics.py` | Token protection, per-status gauges, label cardinality, partial failure of `/metrics` |
+| `test_notes.py` | Standard invoices (clearance), credit and debit notes: original must exist, be accepted and be an invoice; credit cap; 8 parallel credit notes; real SDK XML |
 | `test_credentials.py`, `test_commands.py` | Encryption at rest, management commands |
 
-`tests/fake_zatca_server.py` is a small stand-in for ZATCA's HTTP API, so the real signing code runs offline. `zatca/fake.py` is a strict adapter that enforces the chain.
+`tests/fake_zatca_server.py` is a small stand-in for ZATCA's HTTP API (reporting and clearance), so the real signing code runs offline. `zatca/fake.py` is a strict adapter that enforces the chain.
 
 Regenerate the committed API schema after changing an endpoint:
 
@@ -70,4 +71,6 @@ python spike/day2.py
 python spike/read_xml.py out/INV-0001.xml
 ```
 
-Private keys and chain state from these scripts go to `.local/`, and signed XML to `out/`. Both are ignored by git.
+`tools/probe_b2b_sandbox.py` is the week 9 probe: it onboards a throwaway sandbox unit and sends standard invoices and credit/debit notes, printing one line per document. It prints no secret and touches no database.
+
+Private keys and chain state from the `spike/` scripts go to `.local/`, and signed XML to `out/`. Both are ignored by git.

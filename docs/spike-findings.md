@@ -39,3 +39,28 @@ Go. The library onboards, signs and reports from chain state we supply, so the g
 - Production behaviour of the chain, signature and duplicate checks
 - Whether invoices must arrive in counter order
 - Whether the signature is valid. The sandbox signs with a shared sample certificate that does not match the generated key. A check with ZATCA's own SDK is still to do
+
+## Week 9: standard invoices and credit and debit notes
+
+Run on 2026-12-21 against the same sandbox with `tools/probe_b2b_sandbox.py`: a new test unit was onboarded, then these documents were sent. The signing library's own checks (not sent) are the last two lines.
+
+| # | Document | Sandbox answer |
+| --- | --- | --- |
+| 1 | Simplified invoice | `REPORTED`, HTTP 200 |
+| 2 | Standard invoice (clearance) | `CLEARED`, HTTP 200. ZATCA's stamped copy differs from the signed XML |
+| 2b | The same standard invoice sent again | `CLEARED`, HTTP 200 |
+| 3 | Credit note on the standard invoice | `CLEARED` |
+| 4 | Debit note on the standard invoice | `CLEARED` |
+| 5 | Simplified credit note on the simplified invoice | `REPORTED` |
+| 6 | Credit note for an invoice that **does not exist** | `CLEARED` |
+| 7 | Credit note for **twice** the invoiced amount | `CLEARED` |
+| 8 | Second credit note on the same invoice | `CLEARED` |
+| 9 | Standard invoice without a buyer | Refused locally by the library |
+| 10 | Credit note without `original_invoice` | Refused locally by the library (`BR-KSA-56`) |
+
+What this means:
+
+1. **Clearance, credit and debit notes work end to end** with the library, and the cleared copy comes back, so the gateway stores and serves it.
+2. **The sandbox checks nothing about a note's reference or amount**, as it checked nothing about the chain. The gateway enforces both ([decision 9](decisions/0009-credit-and-debit-notes.md)).
+3. Sending a standard invoice twice gives the same answer, so a resend after a timeout is safe in the sandbox, as with reporting. Production is unverified.
+4. Everything here is still the sandbox. Production may reject what it accepted.

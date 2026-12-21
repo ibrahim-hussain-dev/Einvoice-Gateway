@@ -8,9 +8,21 @@ import logging
 from functools import partial
 from typing import Any, Mapping, Optional
 
-from django.db import transaction
+from decimal import Decimal
 
-from invoices.errors import ChainIntegrityError, DuplicateInvoiceNumber, IdempotencyConflict, InvalidInvoice
+from django.db import transaction
+from django.db.models import Sum
+
+from invoices.errors import (
+    ChainIntegrityError,
+    CreditExceedsOriginal,
+    DuplicateInvoiceNumber,
+    IdempotencyConflict,
+    InvalidInvoice,
+    OriginalInvoiceError,
+    OriginalInvoiceNotFound,
+    OriginalInvoiceNotReported,
+)
 from invoices.models import Invoice
 from units.models import ChainHead, Unit
 from zatca import get_adapter
@@ -25,6 +37,37 @@ GATEWAY_FIELDS = ("icv", "pih", "uuid")
 def fingerprint(payload: Mapping[str, Any]) -> str:
     """Identifies a request, so the same idempotency key with a different body can be refused."""
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def _find_original(unit: Unit, number: str) -> Invoice:
+    """The invoice a note adjusts. It must be this unit's own, an invoice (not another note) and accepted by ZATCA."""
+    original = Invoice.objects.filter(unit=unit, number=number).first()
+    if original is None:
+        raise OriginalInvoiceNotFound(f"original_invoice {number!r} is not an invoice of this unit.")
+    if original.kind != "invoice":
+        raise OriginalInvoiceNotFound(f"original_invoice {number!r} is itself a {original.kind} note. A note adjusts an invoice.")
+    if original.status != Invoice.Status.REPORTED:
+        raise OriginalInvoiceNotReported(f"Invoice {number!r} is {original.status}, not accepted by ZATCA. A note can only adjust an accepted invoice.")
+    return original
+
+
+def _check_credit_cap(original: Invoice, new_total: Decimal) -> None:
+    """Credit notes together may not take off more than was invoiced (the invoice plus its debit notes).
+
+    A note ZATCA refused does not count. One still waiting for an answer does, because it may be accepted.
+    Runs while the unit's chain head is locked, so two notes cannot both pass by looking at the same totals.
+    """
+    if original.total is None:
+        raise OriginalInvoiceError(f"The total of invoice {original.number!r} was not recorded, so a credit note cannot be checked against it.")
+    live = Invoice.objects.filter(original=original).exclude(status=Invoice.Status.REJECTED)
+    credited = live.filter(kind="credit").aggregate(t=Sum("total"))["t"] or Decimal("0")
+    debited = live.filter(kind="debit").aggregate(t=Sum("total"))["t"] or Decimal("0")
+    allowed = original.total + debited
+    if credited + new_total > allowed:
+        raise CreditExceedsOriginal(
+            f"Credit notes would take off {credited + new_total} SAR from invoice {original.number!r}, "
+            f"which was invoiced for {allowed} SAR (already credited {credited}, this note {new_total})."
+        )
 
 
 def issue_invoice(
@@ -68,6 +111,11 @@ def issue_invoice(
         if Invoice.objects.filter(unit=unit, number=number).exists():
             raise DuplicateInvoiceNumber(f"Invoice number {number!r} already exists for this unit.")
 
+        original = None
+        original_number = str(payload.get("original_invoice") or "").strip()
+        if payload.get("kind") in ("credit", "debit") and original_number:
+            original = _find_original(unit, original_number)
+
         icv = head.icv + 1
         try:
             signed = adapter.sign(unit.get_credentials(), payload, icv, head.last_hash)
@@ -75,6 +123,9 @@ def issue_invoice(
             raise InvalidInvoice(str(error), error.details) from error
         if signed.icv != icv or signed.pih != head.last_hash:
             raise ChainIntegrityError(f"Signer returned counter {signed.icv} for {icv}, or a different previous hash.")
+
+        if original is not None and signed.kind == "credit":
+            _check_credit_cap(original, signed.total)
 
         invoice = Invoice.objects.create(
             unit=unit,
@@ -91,6 +142,9 @@ def issue_invoice(
             xml=signed.xml,
             issue_date=signed.date,
             issue_time=signed.time,
+            total=signed.total,
+            original=original,
+            reason=str(payload.get("reason") or "").strip() if original is not None else "",
         )
         head.icv = signed.icv
         head.last_hash = signed.hash
