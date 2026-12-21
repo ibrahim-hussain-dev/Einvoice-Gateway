@@ -15,3 +15,5 @@ __pycache__/
 docs/
 spike/
 tools/
+
+Claude outputs/
