@@ -18,7 +18,7 @@ from typing import Any, Iterable, Mapping, Optional, Union
 
 from zatca_tools import INITIAL_PIH
 
-from .base import InvalidInvoiceError, Outcome, SignedInvoice, SubmitOutcome
+from .base import InvalidInvoiceError, Outcome, PdfError, SignedInvoice, SubmitOutcome
 
 
 def _total(items) -> Decimal:
@@ -32,6 +32,7 @@ class FakeAdapter:
         self.script = deque(script or [])  # answers to give, in order. When empty, everything is REPORTED
         self.strict = strict
         self.submissions: list[SignedInvoice] = []  # every submit() call, in order
+        self.printed: list[tuple[str, bool]] = []  # every render_pdf() call: the XML and whether it was ZATCA's copy
         self._head = (0, INITIAL_PIH)
         self._verdicts: dict[str, SubmitOutcome] = {}
 
@@ -96,3 +97,9 @@ class FakeAdapter:
         self._verdicts[invoice.uuid] = verdict
         self._head = (invoice.icv, invoice.hash)  # reported or rejected, the invoice has been seen
         return verdict
+
+    def render_pdf(self, xml: str, cleared: bool) -> bytes:
+        self.printed.append((xml, cleared))
+        if not xml.lstrip().startswith("<"):
+            raise PdfError("The invoice XML could not be read for printing.")
+        return b"%PDF-1.7\n% fake pdf, cleared=" + str(cleared).encode() + b"\n" + xml.encode()

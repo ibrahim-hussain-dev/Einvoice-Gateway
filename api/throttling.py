@@ -1,7 +1,7 @@
 """Rate limits per API key.
 
 Fixed one-minute windows, counted in the Django cache (Redis in the container stack, so all workers
-share the count). A key has two budgets: reads (GET) and writes (everything else). A request over
+share the count). A key has three budgets: reads (GET), writes (everything else) and PDFs (a view can ask for its own budget). A request over
 budget gets 429 with Retry-After, the number of whole seconds until the window ends.
 
 The limiter fails open: if the cache cannot be reached, the request goes through and a warning is
@@ -54,7 +54,7 @@ class ApiKeyRateThrottle(BaseThrottle):
         if not isinstance(principal, ApiPrincipal):
             return True  # health checks and the docs have no key to count against
 
-        scope = "read" if request.method in READ_METHODS else "write"
+        scope = getattr(view, "rate_limit_scope", None) or ("read" if request.method in READ_METHODS else "write")
         limit = int(getattr(settings, f"RATE_LIMIT_{scope.upper()}_PER_MINUTE"))
         if limit <= 0:
             return True  # 0 turns the limit off

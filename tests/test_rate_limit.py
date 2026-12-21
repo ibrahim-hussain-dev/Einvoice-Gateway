@@ -166,7 +166,7 @@ class RateLimitCheckTests(SimpleTestCase):
     def test_quiet_in_development_with_a_shared_cache_or_with_limits_off(self):
         with override_settings(DEBUG=True, **LIMITS):
             self.assertNotIn("api.W001", [m.id for m in run_checks()])
-        with override_settings(DEBUG=False, RATE_LIMIT_READ_PER_MINUTE=0, RATE_LIMIT_WRITE_PER_MINUTE=0):
+        with override_settings(DEBUG=False, RATE_LIMIT_READ_PER_MINUTE=0, RATE_LIMIT_WRITE_PER_MINUTE=0, RATE_LIMIT_PDF_PER_MINUTE=0):
             self.assertNotIn("api.W001", [m.id for m in run_checks()])
         shared = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": "redis://localhost:1/0"}}
         with override_settings(DEBUG=False, CACHES=shared, **LIMITS):

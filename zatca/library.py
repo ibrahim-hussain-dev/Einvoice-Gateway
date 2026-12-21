@@ -5,10 +5,12 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Mapping, Optional
 
-from zatca_tools import Invoice, Zatca, ZatcaToolsError
+from zatca_tools import Invoice, InvoiceDesign, Zatca, ZatcaToolsError
+from zatca_tools.errors import PdfError as LibraryPdfError
+from zatca_tools.pdf import render as render_library_pdf
 from zatca_tools import ValidationError as LibraryValidationError
 
-from .base import InvalidInvoiceError, Outcome, SignedInvoice, SubmitOutcome
+from .base import InvalidInvoiceError, Outcome, PdfError, SignedInvoice, SubmitOutcome
 
 
 def _messages(items) -> tuple[dict[str, Any], ...]:
@@ -92,3 +94,11 @@ class LibraryAdapter:
             # The request could not even be made (for example unreadable credentials): not retryable.
             return SubmitOutcome(Outcome.REVIEW, errors=({"code": error.code, "message": str(error)},))
         return outcome_from_result(result)
+
+    def render_pdf(self, xml: str, cleared: bool) -> bytes:
+        # Drawn from the XML alone, so the printed figures are the ones ZATCA holds. The library's own mark is left off:
+        # this is the merchant's invoice. The fonts ship inside the library, so nothing has to be installed in the image.
+        try:
+            return render_library_pdf(xml, InvoiceDesign(zatca_tools_mark=False), cleared=cleared)
+        except LibraryPdfError as error:
+            raise PdfError(str(error)) from error

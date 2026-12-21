@@ -100,6 +100,7 @@ CELERY_BEAT_SCHEDULE = {
 # Rate limits per API key, per minute. Reads are GET requests, writes are everything else. 0 turns a limit off.
 RATE_LIMIT_READ_PER_MINUTE = int(os.environ.get("RATE_LIMIT_READ_PER_MINUTE", "600"))
 RATE_LIMIT_WRITE_PER_MINUTE = int(os.environ.get("RATE_LIMIT_WRITE_PER_MINUTE", "60"))
+RATE_LIMIT_PDF_PER_MINUTE = int(os.environ.get("RATE_LIMIT_PDF_PER_MINUTE", "30"))
 
 # Where the rate-limit counters live. Set CACHE_URL (a Redis URL) when running more than one process,
 # so every worker shares one count. Without it each process counts on its own, which is fine for development.
@@ -125,5 +126,5 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
-    "loggers": {"httpx": {"level": "WARNING"}},
+    "loggers": {"httpx": {"level": "WARNING"}, "fontTools": {"level": "WARNING"}},  # drawing a PDF logs every font subset at INFO
 }

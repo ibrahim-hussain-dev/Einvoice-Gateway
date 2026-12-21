@@ -180,6 +180,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /v1/invoices/{uuid}/pdf:
+    get:
+      operationId: v1_invoices_pdf_retrieve
+      description: The invoice as a PDF/A-3 with its XML embedded, in Arabic and English,
+        drawn from the XML ZATCA holds. A standard (B2B) invoice is printed only once
+        ZATCA has cleared it, from ZATCA's stamped copy; before that, `409 not_printable`.
+        A simplified (B2C) invoice is a receipt and can be printed while it still
+        waits for ZATCA. A rejected invoice is never printed. Counted against a separate,
+        smaller rate limit than other reads.
+      summary: Download the printed invoice (PDF/A-3)
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /v1/invoices/{uuid}/retry:
     post:
       operationId: v1_invoices_retry_create

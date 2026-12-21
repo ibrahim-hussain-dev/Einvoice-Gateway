@@ -40,7 +40,7 @@ Interactive docs are at http://127.0.0.1:8000/v1/docs.
 
 ## Tests
 
-166 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and three tests (two rate-limit, one queue-length) need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
+186 tests. Most run on any database. Two concurrency tests need PostgreSQL (row locks) and are skipped on SQLite, and three tests (two rate-limit, one queue-length) need a real Redis (they run only when `TEST_REDIS_URL` is set, and they flush that database, so give it a throwaway one such as `redis://localhost:6380/15`). CI runs everything on PostgreSQL 16 and Redis 7.
 
 | File | Covers |
 | --- | --- |
@@ -60,6 +60,16 @@ Regenerate the committed API schema after changing an endpoint:
 ```bash
 python manage.py spectacular --file docs/openapi.yaml
 ```
+
+## Checking a PDF by hand
+
+The tests check the file's structure and that the XML inside is the stored XML. They do not prove PDF/A conformance, and they do not run inside the Docker image. To check both on a real stack, create a standard invoice with a key, wait until it is `reported`, then download it:
+
+```bash
+curl -s -H "Authorization: Bearer $KEY" http://localhost:8000/v1/invoices/<uuid>/pdf -o invoice.pdf
+```
+
+Open `invoice.pdf`. To validate it, run [veraPDF](https://verapdf.org/) with the PDF/A-3B profile on it (`verapdf --flavour 3b invoice.pdf`). Do not commit the file: it holds the invoice.
 
 ## Sandbox spike
 

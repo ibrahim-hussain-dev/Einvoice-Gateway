@@ -7,6 +7,7 @@ urlpatterns = [
     path("v1/invoices", views.InvoiceListCreateView.as_view(), name="invoice-list"),
     path("v1/invoices/<uuid:uuid>", views.InvoiceDetailView.as_view(), name="invoice-detail"),
     path("v1/invoices/<uuid:uuid>/xml", views.InvoiceXmlView.as_view(), name="invoice-xml"),
+    path("v1/invoices/<uuid:uuid>/pdf", views.InvoicePdfView.as_view(), name="invoice-pdf"),
     path("v1/invoices/<uuid:uuid>/retry", views.InvoiceRetryView.as_view(), name="invoice-retry"),
     path("v1/webhooks", webhook_views.WebhookListCreateView.as_view(), name="webhook-list"),
     path("v1/webhooks/<uuid:uuid>", webhook_views.WebhookDetailView.as_view(), name="webhook-detail"),

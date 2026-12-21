@@ -12,6 +12,7 @@ Every request except `/healthz` and `/readyz` needs `Authorization: Bearer <api 
 | `GET /v1/invoices` | List, newest first. `?status=`, `?limit=`, `?offset=` |
 | `GET /v1/invoices/{id}` | Status, counter, hashes, QR, attempts, and ZATCA's errors and warnings |
 | `GET /v1/invoices/{id}/xml` | The signed XML (ZATCA's stamped copy for a cleared invoice) |
+| `GET /v1/invoices/{id}/pdf` | The printed invoice, PDF/A-3 with the XML inside (see [Printing](#printing)) |
 | `POST /v1/invoices/{id}/retry` | Send a `blocked` or `review` invoice again. `202`. Any other status is `409 not_retryable` |
 | `GET /healthz`, `GET /readyz` | Liveness, and readiness (`503` when the database cannot be reached) |
 
@@ -84,15 +85,27 @@ Nothing is stored and no counter is used when a note is refused. The invoice res
 
 With `CELERY_TASK_ALWAYS_EAGER=1` (the default in `.env.example`) the report runs inside the request, so no worker is needed while developing. The `POST` response still shows the invoice as it was signed (`pending`), and `GET` shows the result.
 
+## Printing
+
+`GET /v1/invoices/{id}/pdf` returns the invoice as `application/pdf` (Arabic and English, with the QR code and the XML attached), drawn from the stored XML on every request ([decision 10](decisions/0010-pdf-output.md)).
+
+| Invoice | Printable |
+| --- | --- |
+| Standard (B2B), credit or debit note | Only after ZATCA cleared it (`reported`). The PDF carries ZATCA's stamped copy |
+| Simplified (B2C) | In any state except `rejected` |
+| `rejected` | Never |
+
+Otherwise the answer is `409` with `"code": "not_printable"`. `500` with `"code": "pdf_failed"` means the XML could not be drawn. PDFs have their own rate limit (below). The file has not been checked with a PDF/A validator.
+
 ## Rate limits
 
-Each API key has a budget per minute: 600 reads (`GET`) and 60 writes (`POST`, `DELETE`). Reads and writes are counted apart. The operator can change both with `RATE_LIMIT_READ_PER_MINUTE` and `RATE_LIMIT_WRITE_PER_MINUTE`, and 0 turns a limit off.
+Each API key has a budget per minute: 600 reads (`GET`), 60 writes (`POST`, `DELETE`) and 30 PDFs (`GET .../pdf`). The three are counted apart. The operator can change them with `RATE_LIMIT_READ_PER_MINUTE`, `RATE_LIMIT_WRITE_PER_MINUTE` and `RATE_LIMIT_PDF_PER_MINUTE`, and 0 turns a limit off.
 
 Every response to an authenticated request says where you stand:
 
 | Header | Meaning |
 | --- | --- |
-| `X-RateLimit-Limit` | The budget for this kind of request (read or write) |
+| `X-RateLimit-Limit` | The budget for this kind of request (read, write or pdf) |
 | `X-RateLimit-Remaining` | What is left in the current minute |
 | `X-RateLimit-Reset` | Seconds until the minute ends and the count starts again |
 

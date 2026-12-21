@@ -1,3 +1,5 @@
+import logging
+
 from django.db import connection
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
@@ -11,8 +13,12 @@ from api.errors import error_body
 from api.serializers import ErrorSerializer, InvoiceRequestSerializer, InvoiceSerializer
 from invoices.errors import DuplicateInvoiceNumber, IdempotencyConflict, InvalidInvoice, OriginalInvoiceError
 from invoices.models import Invoice
+from invoices.printing import NotPrintable, pdf_filename, render_invoice_pdf
 from invoices.services import issue_invoice
 from reporting.services import NotRetryable, requeue_invoice
+from zatca.base import PdfError
+
+logger = logging.getLogger(__name__)
 
 IDEMPOTENCY_HEADER = OpenApiParameter(
     "Idempotency-Key", type=str, location=OpenApiParameter.HEADER, required=True,
@@ -95,6 +101,35 @@ class InvoiceXmlView(UnitInvoiceMixin, generics.GenericAPIView):
     def get(self, request, uuid):
         invoice = self.get_object()
         return HttpResponse(invoice.cleared_xml or invoice.xml, content_type="application/xml; charset=utf-8")
+
+
+class InvoicePdfView(UnitInvoiceMixin, generics.GenericAPIView):
+    serializer_class = InvoiceSerializer
+    rate_limit_scope = "pdf"  # drawing a PDF costs far more than a read, so it has a budget of its own
+
+    @extend_schema(
+        summary="Download the printed invoice (PDF/A-3)",
+        description=(
+            "The invoice as a PDF/A-3 with its XML embedded, in Arabic and English, drawn from the XML ZATCA holds. "
+            "A standard (B2B) invoice is printed only once ZATCA has cleared it, from ZATCA's stamped copy; before that, `409 not_printable`. "
+            "A simplified (B2C) invoice is a receipt and can be printed while it still waits for ZATCA. A rejected invoice is never printed. "
+            "Counted against a separate, smaller rate limit than other reads."
+        ),
+        responses={(200, "application/pdf"): OpenApiTypes.BINARY, 404: ErrorSerializer, 409: ErrorSerializer, 429: ErrorSerializer, 500: ErrorSerializer},
+    )
+    def get(self, request, uuid):
+        invoice = self.get_object()
+        try:
+            pdf = render_invoice_pdf(invoice)
+        except NotPrintable as error:
+            return Response(error_body("not_printable", str(error)), status=status.HTTP_409_CONFLICT)
+        except PdfError as error:
+            logger.error("Could not print invoice %s: %s", invoice.pk, error)
+            return Response(error_body("pdf_failed", "The invoice could not be printed."), status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        response = HttpResponse(pdf, content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="{pdf_filename(invoice)}"'
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class InvoiceRetryView(UnitInvoiceMixin, generics.GenericAPIView):

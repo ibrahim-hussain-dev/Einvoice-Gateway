@@ -133,7 +133,7 @@ Open the Grafana dashboard (http://127.0.0.1:3000) while you run the burst from 
 ## 9. The evidence
 
 ```bash
-python manage.py test tests            # 166 tests
+python manage.py test tests            # 186 tests
 ```
 
 The CI badge in the README shows the same suite on PostgreSQL for two Python versions.

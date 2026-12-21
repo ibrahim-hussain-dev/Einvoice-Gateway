@@ -11,3 +11,4 @@ Short notes on choices that were not obvious, and why they were made. Each one s
 7. [Rate limits per API key, counted in Redis, failing open](0007-rate-limits-per-api-key.md)
 8. [Metrics: counted in the workers for HTTP, read from the database for business state](0008-metrics-design.md)
 9. [Credit and debit notes: the gateway checks what ZATCA's sandbox does not](0009-credit-and-debit-notes.md)
+10. [PDF/A-3 output: drawn from the XML, printed only when the invoice may be shown](0010-pdf-output.md)

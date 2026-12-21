@@ -58,6 +58,10 @@ class InvalidInvoiceError(AdapterError):
         self.details = list(details or [])
 
 
+class PdfError(AdapterError):
+    """The invoice could not be printed. The XML was unreadable or the layout failed."""
+
+
 class ZatcaAdapter(Protocol):
     def onboard(self) -> dict[str, str]:
         """Register a new unit with ZATCA. Returns the credentials to store (encrypted)."""
@@ -67,3 +71,6 @@ class ZatcaAdapter(Protocol):
 
     def submit(self, credentials: Mapping[str, str], invoice: SignedInvoice) -> SubmitOutcome:
         """Send a signed invoice. Never raises for ZATCA's answer: it returns an Outcome."""
+
+    def render_pdf(self, xml: str, cleared: bool) -> bytes:
+        """The printed invoice: a PDF/A-3 with `xml` embedded. `cleared` says `xml` is ZATCA's stamped copy. Sends nothing."""
